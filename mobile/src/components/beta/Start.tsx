@@ -4,17 +4,15 @@
  * The full-screen "new game" moments from the website's beta, for the app:
  *  - FingerPicker: Chwazi — everyone puts a finger down, one gets picked;
  *  - TeamFingers: everyone holds their name, Chwazi pairs the duos;
- *  - CapToss: Shuss or Leber decides which team starts;
- *  - Countdown: 3-2-1-SHUSS before the game;
  *  - TeamDraw: the drawn teams, with "draw again".
  *
- * Exports: FingerPicker, TeamFingers, CapToss, Countdown, TeamDraw
+ * Exports: FingerPicker, TeamFingers, TeamDraw
  */
 import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import Animated, { FadeIn, ZoomIn } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
-import { format, useT } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { colors, fonts } from "@/theme";
 
 const COLORS = ["#FF6B1A", "#4A6BFF", "#FF7FB0", "#C6F04A", "#FFFFFF", "#7BE08A", "#B48CFF", "#4FD1FF"];
@@ -197,76 +195,6 @@ export function TeamFingers({
   );
 }
 
-/** Shuss (team A) or Leber (team B): tap the cap to toss. */
-export function CapToss({ teamA, teamB, onClose, onDone }: { teamA: string; teamB: string; onClose: () => void; onDone: (side: "A" | "B") => void }) {
-  const { t } = useT();
-  const S = t.beta.start;
-  const [side, setSide] = useState<"A" | "B" | null>(null);
-  const [spin, setSpin] = useState(0);
-  const toss = () => {
-    setSide(null);
-    setSpin((n) => n + 1);
-    setTimeout(() => {
-      setSide(Math.random() < 0.5 ? "A" : "B");
-      void buzz();
-    }, 900);
-  };
-  return (
-    <Stage onClose={onClose} closeLabel={S.close}>
-      <View style={styles.overlayTop}>
-        <Text style={styles.kicker}>{S.capToss}</Text>
-        <Text style={styles.hint}>{`${format(S.sideA, { team: teamA })}  ·  ${format(S.sideB, { team: teamB })}`}</Text>
-      </View>
-      <Pressable onPress={toss} accessibilityLabel={S.tapToToss}>
-        <Animated.View key={spin} entering={spin ? ZoomIn.springify().damping(6) : undefined} style={[styles.cap, side === "B" && { backgroundColor: "#5FB7FF" }]}>
-          <Text style={styles.capText}>{side === "A" ? S.shuss : side === "B" ? S.leber : "?"}</Text>
-        </Animated.View>
-      </Pressable>
-      {side ? (
-        <View style={styles.bottom}>
-          <Text style={[styles.teamNames, { textAlign: "center" }]}>{format(S.begins, { team: side === "A" ? teamA : teamB })}</Text>
-          <Pressable onPress={() => onDone(side)} style={styles.cta}>
-            <Text style={styles.ctaText}>{S.startGame}</Text>
-          </Pressable>
-          <Pressable onPress={toss} style={styles.ghost}>
-            <Text style={styles.ghostText}>{S.again}</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <View style={styles.bottom}>
-          <Text style={styles.hint}>{S.tapToToss}</Text>
-        </View>
-      )}
-    </Stage>
-  );
-}
-
-export function Countdown({ label, onDone }: { label: string; onDone: () => void }) {
-  const { t } = useT();
-  const [n, setN] = useState(3);
-  const done = useRef(onDone);
-  useEffect(() => {
-    done.current = onDone;
-  });
-  useEffect(() => {
-    if (n < 0) {
-      done.current();
-      return;
-    }
-    const id = setTimeout(() => setN((x) => x - 1), n === 0 ? 900 : 800);
-    if (n === 0) void buzz();
-    return () => clearTimeout(id);
-  }, [n]);
-  return (
-    <Stage onClose={() => done.current()} closeLabel={t.beta.start.close}>
-      <Text style={styles.hint}>{label}</Text>
-      <Animated.Text key={n} entering={ZoomIn.springify().damping(8)} style={[styles.count, n === 0 && { color: colors.gold, fontSize: 110 }]}>
-        {n > 0 ? String(n) : t.beta.start.go}
-      </Animated.Text>
-    </Stage>
-  );
-}
-
 export function TeamDraw({
   teamA,
   teamB,
@@ -331,7 +259,5 @@ const styles = StyleSheet.create({
   team: { borderWidth: 3, borderRadius: 20, padding: 16, gap: 4, backgroundColor: colors.deep },
   teamLabel: { fontFamily: fonts.headBold, fontSize: 12, letterSpacing: 2, color: colors.muted },
   teamNames: { fontFamily: fonts.display, fontSize: 30, color: colors.cream, textTransform: "uppercase" },
-  cap: { width: 200, height: 200, borderRadius: 100, backgroundColor: colors.gold, borderWidth: 10, borderColor: "#c98a14", alignItems: "center", justifyContent: "center" },
-  capText: { fontFamily: fonts.display, fontSize: 44, color: colors.ink },
   count: { fontFamily: fonts.display, fontSize: 160, color: colors.cream },
 });

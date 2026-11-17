@@ -30,7 +30,7 @@ import { ZONES, knockedMamas, matExtras, type MatGameLog } from "@shared/mat";
 import { Avatar, Button, Kicker, Toggle, Txt } from "@/components/ui";
 import { MatLogger } from "@/components/log/MatLogger";
 import { MamaShot } from "@/components/beta/MamaShot";
-import { CapToss, Countdown, FingerPicker, TeamDraw, TeamFingers } from "@/components/beta/Start";
+import { FingerPicker, TeamDraw, TeamFingers } from "@/components/beta/Start";
 import { colors, fonts, radius } from "@/theme";
 
 type Mat = "2" | "4" | "8";
@@ -121,9 +121,8 @@ export function LogGame({
   const [draw, setDraw] = useState<{ teams: Team[]; mode: "random" | "balanced"; k: number } | null>(null);
   const [fingers, setFingers] = useState(false);
   const [mama, setMama] = useState<{ name: string; team: number; k: number } | null>(null);
-  const [startOpt, setStartOpt] = useState<"toss" | "chwazi" | "none">(preset?.teams.length === 2 || mat !== "8" ? "toss" : "chwazi");
-  const [countdown, setCountdown] = useState(true);
-  const [startOpen, setStartOpen] = useState<null | "toss" | "chwazi" | "count">(null);
+  const [startOpt, setStartOpt] = useState<"chwazi" | "none">("chwazi");
+  const [startOpen, setStartOpen] = useState<null | "chwazi">(null);
   const closeMama = useCallback(() => setMama(null), []);
 
   const need = needFor(mat);
@@ -194,14 +193,9 @@ export function LogGame({
     setStep(playMat ? "play" : "result");
   }
   function start() {
-    if (!beta?.start || startOpt === "none") {
-      if (beta?.start && countdown) setStartOpen("count");
-      else started();
-      return;
-    }
+    if (!beta?.start || startOpt === "none") return started();
     setStartOpen(startOpt);
   }
-  const afterPick = () => (countdown ? setStartOpen("count") : started());
 
   function tapTeam(id: string) {
     if (!teams) return;
@@ -416,10 +410,10 @@ export function LogGame({
           {beta?.start && (
             <View style={{ gap: 8 }}>
               <Kicker>{t.beta.start.whoStarts}</Kicker>
-              {([...(teams.length === 2 ? (["toss"] as const) : []), "chwazi", "none"] as const).map((o) => {
+              {(["chwazi", "none"] as const).map((o) => {
                 const on = o === startOpt;
-                const title = o === "toss" ? t.beta.start.capToss : o === "chwazi" ? "Chwazi" : t.beta.start.noPref;
-                const desc = o === "toss" ? t.beta.start.optTossDesc : o === "chwazi" ? t.beta.start.optChwaziDesc : t.beta.start.noPrefDesc;
+                const title = o === "chwazi" ? "Chwazi" : t.beta.start.noPref;
+                const desc = o === "chwazi" ? t.beta.start.optChwaziDesc : t.beta.start.noPrefDesc;
                 return (
                   <Pressable key={o} onPress={() => setStartOpt(o)} style={[styles.option, on && { borderColor: colors.gold }]} accessibilityState={{ selected: on }}>
                     <View style={[styles.radio, on && { borderColor: colors.gold }]}>{on && <View style={styles.radioDot} />}</View>
@@ -430,13 +424,6 @@ export function LogGame({
                   </Pressable>
                 );
               })}
-              <Pressable onPress={() => setCountdown((x) => !x)} style={styles.option}>
-                <View style={{ flex: 1 }}>
-                  <Txt v="bodySemi">{t.beta.start.cdTitle}</Txt>
-                  <Txt style={styles.small}>{t.beta.start.cdDesc}</Txt>
-                </View>
-                <Toggle on={countdown} />
-              </Pressable>
             </View>
           )}
 
@@ -562,13 +549,9 @@ export function LogGame({
           }}
         />
       )}
-      {startOpen === "toss" && teams && teams.length === 2 && (
-        <CapToss teamA={teamName(teams[0])} teamB={teamName(teams[1])} onClose={() => setStartOpen(null)} onDone={afterPick} />
-      )}
       {startOpen === "chwazi" && (
-        <FingerPicker onClose={() => setStartOpen(null)} doneLabel={countdown ? t.beta.start.startCountdown : t.beta.start.startGame} onDone={afterPick} />
+        <FingerPicker onClose={() => setStartOpen(null)} doneLabel={t.beta.start.startGame} onDone={started} />
       )}
-      {startOpen === "count" && teams && <Countdown label={teams.map(teamName).join("  vs  ")} onDone={started} />}
       {mama && <MamaShot key={mama.k} name={mama.name} team={mama.team} onDone={closeMama} />}
     </ScrollView>
   );

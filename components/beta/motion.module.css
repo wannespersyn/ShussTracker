@@ -1,4 +1,4 @@
-/* Shared keyframes for the beta motion pieces (cap toss, countdown, team
+/* Shared keyframes for the beta motion pieces (team
  * draw, celebrations, Wrapped). Scoped via CSS modules; delays are set
  * inline per element. Everything collapses to its end state under
  * prefers-reduced-motion. */

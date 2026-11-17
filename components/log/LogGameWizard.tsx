@@ -466,7 +466,7 @@ export function LogGameWizard({
             ))}
           </div>
           {beta?.start ? (
-            <WhoStarts teams={teams} nameOf={(id, name) => shortNames[id] ?? name} onStarted={onStarted}>
+            <WhoStarts onStarted={onStarted}>
               {matToggle}
             </WhoStarts>
           ) : (
