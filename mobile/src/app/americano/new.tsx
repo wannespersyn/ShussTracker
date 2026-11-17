@@ -20,7 +20,7 @@ import { useQuery } from "@/lib/useQuery";
 import { fullRotationRounds, gamesPerRound, type RotationMode } from "@shared/rotation";
 import { Button, CenterState, ErrorState, Txt } from "@/components/ui";
 import { Header } from "@/components/Header";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA } from "@/theme";
 
 const MINUTES_PER_GAME = 10;
 const first = (n: string) => n.trim().split(/\s+/)[0] ?? n;
@@ -104,7 +104,7 @@ export default function NewRotation() {
                       setMode(id);
                       setRounds(null);
                     }}
-                    style={[styles.mode, on && { borderColor: colors.gold, backgroundColor: "rgba(255,182,39,0.1)" }]}
+                    style={[styles.mode, on && { borderColor: colors.gold, backgroundColor: goldA(0.1) }]}
                   >
                     <Text style={{ fontSize: 20, color: on ? colors.gold : colors.muted }}>{icon}</Text>
                     <Text style={styles.modeTitle}>{label}</Text>

@@ -3,7 +3,24 @@
  *
  * The website's "Scoreboard" design tokens (app/globals.css, dark theme)
  * for React Native StyleSheets: colors, font family names and radii.
+ * BeerToss crews get the blue accent (same as the website's data-game
+ * theme). StyleSheets are built once at startup, so the theme of the last
+ * selected crew is read synchronously here and applies from the next launch.
  */
+import * as SecureStore from "expo-secure-store";
+
+/** Where CrewProvider stores the selected crew's theme. */
+export const THEME_KEY = "shussapp.theme";
+
+function storedTheme(): string | null {
+  try {
+    return SecureStore.getItem(THEME_KEY);
+  } catch {
+    return null;
+  }
+}
+const beertoss = storedTheme() === "beertoss";
+
 export const colors = {
   ink: "#111111",
   surface: "#0b0d0c",
@@ -12,7 +29,7 @@ export const colors = {
   panel: "#15191a",
   line: "rgba(255,255,255,0.08)",
   lineStrong: "rgba(255,255,255,0.12)",
-  gold: "#ffb627",
+  gold: beertoss ? "#4cc2ff" : "#ffb627",
   red: "#ff6b5b",
   redPale: "#ff8a7c",
   mint: "#7fe0a8",
@@ -22,6 +39,9 @@ export const colors = {
   chip: "#2a3033",
   dim: "#6b746f",
 } as const;
+
+/** The accent at some opacity, for tints and borders. */
+export const goldA = (alpha: number) => (beertoss ? `rgba(76,194,255,${alpha})` : `rgba(255,182,39,${alpha})`);
 
 /** Loaded in app/_layout.tsx from @expo-google-fonts. */
 export const fonts = {

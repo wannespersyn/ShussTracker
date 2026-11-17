@@ -15,7 +15,7 @@ import { router } from "expo-router";
 import type { Achievement, PlayerProfile } from "@/api/types";
 import { format, useT } from "@/lib/i18n";
 import { Avatar, Card, Kicker, Segmented, StatTile, Txt } from "@/components/ui";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA } from "@/theme";
 
 const ICON: Record<Achievement["icon"], string> = { flame: "🔥", bolt: "⚡", crown: "👑", star: "⭐", target: "🎯" };
 
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   bars: { flexDirection: "row", alignItems: "flex-end", gap: 2, height: 64 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   ach: { width: "48%", gap: 6, padding: 12, borderRadius: radius.lg, backgroundColor: colors.deep, borderWidth: 1, borderColor: "rgba(243,241,234,0.06)" },
-  achGot: { backgroundColor: colors.raised, borderColor: "rgba(255,182,39,0.4)" },
+  achGot: { backgroundColor: colors.raised, borderColor: goldA(0.4) },
   achIcon: { width: 42, height: 42, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.chip },
   achName: { fontFamily: fonts.headBold, fontSize: 18, lineHeight: 19, color: colors.cream },
   progress: { height: 5, borderRadius: 3, overflow: "hidden", backgroundColor: colors.chip },

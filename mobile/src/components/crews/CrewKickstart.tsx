@@ -10,7 +10,7 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { format, useT } from "@/lib/i18n";
-import { colors, fonts } from "@/theme";
+import { colors, fonts, goldA } from "@/theme";
 
 export const KICKSTART_GAMES = 3;
 
@@ -65,7 +65,7 @@ export function CrewKickstart({
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 10, padding: 14, borderRadius: 18, backgroundColor: colors.raised, borderWidth: 1, borderColor: "rgba(255,182,39,0.35)" },
+  card: { gap: 10, padding: 14, borderRadius: 18, backgroundColor: colors.raised, borderWidth: 1, borderColor: goldA(0.35) },
   title: { fontFamily: fonts.display, fontSize: 20, color: colors.cream, textTransform: "uppercase", letterSpacing: 0.8 },
   row: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   dot: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },

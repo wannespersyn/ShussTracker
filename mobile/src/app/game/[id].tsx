@@ -24,7 +24,7 @@ import { useQuery } from "@/lib/useQuery";
 import { Avatar, Button, CenterState, ErrorState, Kicker, Txt } from "@/components/ui";
 import { PhotoButton } from "@/components/game/PhotoButton";
 import { Celebration } from "@/components/beta/Celebration";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA } from "@/theme";
 
 const GLYPH: Record<Reaction, string> = { fire: "🔥", laugh: "😂", beer: "🍺", skull: "💀" };
 const first = (name: string | null) => (name ?? "?").trim().split(/\s+/)[0] ?? "?";
@@ -191,7 +191,7 @@ export default function GameScreen() {
                 </View>
               ))}
               {defenseTotal > 0 && (
-                <View style={[styles.zone, { borderColor: "rgba(255,182,39,0.4)" }]}>
+                <View style={[styles.zone, { borderColor: goldA(0.4) }]}>
                   <Txt style={[styles.zoneN, { color: colors.gold }]}>{defenseTotal}</Txt>
                   <Txt v="label" style={{ fontSize: 10 }}>
                     {t.log.defend}

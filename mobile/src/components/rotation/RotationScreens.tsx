@@ -18,7 +18,7 @@ import type { RotationView } from "@/lib/db/rotations";
 import type { RotationStanding } from "@shared/rotation";
 import { formOf, matsNow, rotationAwards, rotationProgress, type RotationAward } from "@/lib/rotation-view";
 import { format, type Dictionary } from "@/lib/i18n";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA } from "@/theme";
 
 type R = Dictionary["rot"];
 type Names = (id: string) => string;
@@ -277,7 +277,7 @@ export function StandingsTable({ v, R, name, userId }: { v: RotationView; R: R; 
       {v.standings.map((st, i) => {
         const f = (form[st.userId] ?? []).slice(-5);
         return (
-          <View key={st.userId} style={[s.row, s.rowLine, st.userId === userId && { backgroundColor: "rgba(255,182,39,0.08)" }]}>
+          <View key={st.userId} style={[s.row, s.rowLine, st.userId === userId && { backgroundColor: goldA(0.08) }]}>
             <Text style={[s.num, { width: 24 }, i === 0 && st.games > 0 ? { color: colors.gold } : { color: colors.muted }]}>{i + 1}</Text>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Text numberOfLines={1} style={[s.body, { fontFamily: fonts.bodySemi }]}>
@@ -350,7 +350,7 @@ export function RoundsTab({ v, R, name, finishSlot }: { v: RotationView; R: R; n
                   key={g.id}
                   disabled={!g.gameId}
                   onPress={() => g.gameId && router.push({ pathname: "/game/[id]", params: { id: g.gameId } })}
-                  style={[s.result, !g.played && { borderColor: "rgba(255,182,39,0.4)" }]}
+                  style={[s.result, !g.played && { borderColor: goldA(0.4) }]}
                 >
                   <Text style={[s.kicker, { width: 44 }]}>{format(R.mat, { n: i + 1 })}</Text>
                   <View style={{ flex: 1, gap: 6 }}>
@@ -445,7 +445,7 @@ export function FinalView({ v, R, name, userId, actions }: { v: RotationView; R:
       <View style={s.table}>
         <Text style={[s.kicker, { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 }]}>{R.finalTable}</Text>
         {v.standings.map((st, i) => (
-          <View key={st.userId} style={[s.row, s.rowLine, st.userId === userId && { backgroundColor: "rgba(255,182,39,0.08)" }]}>
+          <View key={st.userId} style={[s.row, s.rowLine, st.userId === userId && { backgroundColor: goldA(0.08) }]}>
             <Text style={[s.num, { width: 24, color: medal[i] ?? colors.muted }]}>{i + 1}</Text>
             <Text numberOfLines={1} style={[s.body, { flex: 1, fontFamily: fonts.bodySemi }]}>
               {st.userId === userId ? format(R.you, { name: name(st.userId) }) : name(st.userId)}
@@ -477,8 +477,8 @@ const s = StyleSheet.create({
   tabText: { fontFamily: fonts.headBold, fontSize: 15, letterSpacing: 1.1, color: colors.muted },
   avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.chip, borderWidth: 3, borderColor: colors.deep, alignItems: "center", justifyContent: "center" },
   avatarText: { fontFamily: fonts.display, fontSize: 13, color: colors.cream },
-  matCard: { borderRadius: 20, backgroundColor: colors.deep, borderWidth: 1, borderColor: "rgba(255,182,39,0.4)", overflow: "hidden" },
-  matHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10, backgroundColor: "rgba(255,182,39,0.1)", borderBottomWidth: 1, borderBottomColor: "rgba(255,182,39,0.2)" },
+  matCard: { borderRadius: 20, backgroundColor: colors.deep, borderWidth: 1, borderColor: goldA(0.4), overflow: "hidden" },
+  matHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10, backgroundColor: goldA(0.1), borderBottomWidth: 1, borderBottomColor: goldA(0.2) },
   hr: { flex: 1, height: 1, backgroundColor: colors.line },
   duo: { flex: 1, fontFamily: fonts.display, fontSize: 24, color: colors.cream, textTransform: "uppercase" },
   primary: { height: 50, borderRadius: 14, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },

@@ -15,7 +15,7 @@ import { apiUrl, authHeaders } from "@/api/client";
 import type { CrewRecord, FeedGame } from "@/api/types";
 import { format, useT } from "@/lib/i18n";
 import { Kicker, Txt } from "@/components/ui";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA } from "@/theme";
 
 const GLYPH = { fire: "🔥", laugh: "😂", beer: "🍺", skull: "💀" } as const;
 const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     overflow: "hidden",
   },
-  record: { borderColor: "rgba(255,182,39,0.35)" },
+  record: { borderColor: goldA(0.35) },
   recordTag: { fontFamily: fonts.headBold, fontSize: 11, letterSpacing: 1.2, color: colors.gold },
   meta: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 2 },
   metaText: { fontSize: 12, color: colors.muted, fontFamily: fonts.bodySemi },

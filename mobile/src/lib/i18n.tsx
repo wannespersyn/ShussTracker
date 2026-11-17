@@ -4,7 +4,9 @@
  * Uses the website's dictionaries (../lib/i18n in the repo root) so web and
  * app share one set of EN/NL copy. Picks the device language on first run;
  * a choice in the Me tab is remembered. Also tells the API client which
- * language to send (errors, achievements and pushes follow it).
+ * language to send (errors, achievements and pushes follow it). BeerToss
+ * crews see "reset" where Leberschuss says "mama" (setCenterZone, set by the
+ * crew provider).
  *
  * Exports: I18nProvider, useT, format, LOCALES, Locale
  */
@@ -13,6 +15,8 @@ import { getLocales } from "expo-localization";
 import * as SecureStore from "expo-secure-store";
 import { en } from "@i18n/dictionaries/en";
 import { nl } from "@i18n/dictionaries/nl";
+import { withCenterZone } from "@i18n/terms";
+import type { CenterZone } from "@shared/rules";
 import { setApiLocale } from "@/api/client";
 
 export const LOCALES = ["en", "nl"] as const;
@@ -30,11 +34,12 @@ function deviceLocale(): Locale {
   return "en";
 }
 
-type Ctx = { locale: Locale; t: Dictionary; setLocale: (l: Locale) => void };
+type Ctx = { locale: Locale; t: Dictionary; setLocale: (l: Locale) => void; setCenterZone: (z: CenterZone) => void };
 const I18nContext = createContext<Ctx | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(deviceLocale);
+  const [centerZone, setCenterZone] = useState<CenterZone>("mama");
 
   useEffect(() => {
     SecureStore.getItemAsync(KEY)
@@ -48,14 +53,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Ctx>(
     () => ({
       locale,
-      t: DICTS[locale],
+      t: withCenterZone(DICTS[locale], centerZone),
+      setCenterZone,
       setLocale: (l) => {
         setLocaleState(l);
         setApiLocale(l);
         SecureStore.setItemAsync(KEY, l).catch(() => {});
       },
     }),
-    [locale],
+    [locale, centerZone],
   );
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

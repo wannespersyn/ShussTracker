@@ -17,7 +17,7 @@ import { format, useT, type Dictionary } from "@/lib/i18n";
 import { useQuery } from "@/lib/useQuery";
 import { Button, Card, CenterState, ErrorState, Kicker, Txt } from "@/components/ui";
 import { Header } from "@/components/Header";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA } from "@/theme";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const short = (e: TournamentEntrant | null, tbd: string) =>
@@ -51,7 +51,7 @@ function Match({ m, final, T, onPlay }: MatchProps) {
     <Pressable
       disabled={!playable}
       onPress={() => onPlay(m)}
-      style={[styles.match, final && { borderColor: colors.gold, borderWidth: 2 }, playable && { borderColor: "rgba(255,182,39,0.5)" }]}
+      style={[styles.match, final && { borderColor: colors.gold, borderWidth: 2 }, playable && { borderColor: goldA(0.5) }]}
     >
       {side(m.entrantA)}
       <View style={{ height: 1, backgroundColor: colors.line }} />
@@ -130,7 +130,7 @@ export default function TournamentScreen() {
         )}
 
         {upNext && (
-          <Card raised style={{ gap: 10, borderColor: "rgba(255,182,39,0.4)" }}>
+          <Card raised style={{ gap: 10, borderColor: goldA(0.4) }}>
             <Kicker>{format(T.upNextLabel, { label: upNext.label })}</Kicker>
             <View style={styles.between}>
               <Txt style={styles.vsName} numberOfLines={1}>

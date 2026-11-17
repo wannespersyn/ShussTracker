@@ -12,7 +12,7 @@ import { router } from "expo-router";
 import type { CrewEvent } from "@/api/types";
 import { format, useT } from "@/lib/i18n";
 import { Txt } from "@/components/ui";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA } from "@/theme";
 
 export function openEvent(e: Pick<CrewEvent, "kind" | "id">) {
   if (e.kind === "rotation") router.push({ pathname: "/americano/[id]", params: { id: e.id } });
@@ -24,7 +24,7 @@ export function CrewEventRow({ e }: { e: CrewEvent }) {
   const date = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short" }).format(new Date(e.createdAt));
   return (
     <Pressable onPress={() => openEvent(e)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}>
-      <View style={[styles.icon, e.live && { backgroundColor: "rgba(255,182,39,0.14)" }]}>
+      <View style={[styles.icon, e.live && { backgroundColor: goldA(0.14) }]}>
         <Text style={{ fontSize: 18, color: e.live ? colors.gold : colors.muted }}>{e.kind === "rotation" ? "⇄" : "🏆"}</Text>
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -70,6 +70,6 @@ const styles = StyleSheet.create({
   live: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: radius.sm, backgroundColor: colors.red },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.ink },
   liveText: { fontFamily: fonts.headBold, fontSize: 12, letterSpacing: 1.4, color: colors.ink },
-  new: { flex: 1, gap: 4, paddingHorizontal: 14, paddingVertical: 12, borderRadius: radius.lg, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(255,182,39,0.45)" },
+  new: { flex: 1, gap: 4, paddingHorizontal: 14, paddingVertical: 12, borderRadius: radius.lg, borderWidth: 1, borderStyle: "dashed", borderColor: goldA(0.45) },
   newLabel: { fontFamily: fonts.headBold, fontSize: 15, letterSpacing: 1.1, color: colors.gold },
 });

@@ -10,7 +10,7 @@
  */
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from "react-native";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA } from "@/theme";
 import { useT } from "@/lib/i18n";
 import type { ApiError } from "@/api/client";
 
@@ -79,7 +79,7 @@ export function Chip({ label, tone = "neutral" }: { label: string; tone?: ChipTo
     info: { backgroundColor: "rgba(79,209,255,0.15)" },
     up: { backgroundColor: "rgba(127,224,168,0.15)" },
     down: { backgroundColor: "rgba(255,107,91,0.15)" },
-    gold: { backgroundColor: "rgba(255,182,39,0.16)" },
+    gold: { backgroundColor: goldA(0.16) },
   };
   const color = { hot: colors.redPale, info: "#4fd1ff", up: colors.mint, down: colors.redPale, gold: colors.gold, neutral: colors.soft, guest: colors.soft }[tone];
   return (

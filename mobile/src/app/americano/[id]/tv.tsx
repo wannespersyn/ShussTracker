@@ -15,7 +15,7 @@ import { matsNow, rotationProgress } from "@/lib/rotation-view";
 import { useRotation } from "@/lib/useRotation";
 import { CenterState, ErrorState } from "@/components/ui";
 import { RoundProgress } from "@/components/rotation/RotationScreens";
-import { colors, fonts } from "@/theme";
+import { colors, fonts, goldA } from "@/theme";
 
 export default function RotationTv() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -87,7 +87,7 @@ export default function RotationTv() {
           <View style={[styles.table, { flex: 1 }]}>
             <Text style={[styles.kicker, { padding: 16, paddingBottom: 8 }]}>{R.tvStandings}</Text>
             {v.standings.map((s, i) => (
-              <View key={s.userId} style={[styles.row, i === 0 && s.games > 0 && { backgroundColor: "rgba(255,182,39,0.12)" }]}>
+              <View key={s.userId} style={[styles.row, i === 0 && s.games > 0 && { backgroundColor: goldA(0.12) }]}>
                 <Text style={[styles.rank, i === 0 && s.games > 0 && { color: colors.gold }]}>{i + 1}</Text>
                 <Text numberOfLines={1} style={[styles.duo, { flex: 1, fontSize: 26 }]}>
                   {q.name(s.userId)}
@@ -112,8 +112,8 @@ const styles = StyleSheet.create({
   small: { fontFamily: fonts.body, fontSize: 15, color: colors.muted },
   live: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.red },
   liveText: { fontFamily: fonts.headBold, fontSize: 18, letterSpacing: 2.4, color: colors.ink },
-  mat: { borderRadius: 24, backgroundColor: colors.deep, borderWidth: 2, borderColor: "rgba(255,182,39,0.45)", overflow: "hidden" },
-  matHead: { paddingHorizontal: 22, paddingVertical: 14, backgroundColor: "rgba(255,182,39,0.12)", fontFamily: fonts.headBold, fontSize: 22, letterSpacing: 3.4, color: colors.gold },
+  mat: { borderRadius: 24, backgroundColor: colors.deep, borderWidth: 2, borderColor: goldA(0.45), overflow: "hidden" },
+  matHead: { paddingHorizontal: 22, paddingVertical: 14, backgroundColor: goldA(0.12), fontFamily: fonts.headBold, fontSize: 22, letterSpacing: 3.4, color: colors.gold },
   duo: { fontFamily: fonts.display, fontSize: 44, lineHeight: 46, color: colors.cream, textTransform: "uppercase" },
   box: { gap: 6, paddingHorizontal: 20, paddingVertical: 16, borderRadius: 18, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },
   kicker: { fontFamily: fonts.headBold, fontSize: 15, letterSpacing: 2.2, color: colors.muted, textTransform: "uppercase" },

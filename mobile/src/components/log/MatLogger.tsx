@@ -50,7 +50,7 @@ import {
 import { format, useT } from "@/lib/i18n";
 import type { Team } from "@/lib/teams";
 import { MamaShot } from "@/components/beta/MamaShot";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA } from "@/theme";
 
 const HELP_KEY = "shuss.matHelpHidden";
 const TEAM_FILL = ["#EFE7D3", "#5FB7FF"];
@@ -729,7 +729,7 @@ export function MatLogger({
 
 function Round({ children, onPress, label, gold }: { children: string; onPress: () => void; label: string; gold?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityLabel={label} hitSlop={4} style={[styles.roundBtn, gold && { backgroundColor: "rgba(255,182,39,0.15)", borderColor: "rgba(255,182,39,0.5)" }]}>
+    <Pressable onPress={onPress} accessibilityLabel={label} hitSlop={4} style={[styles.roundBtn, gold && { backgroundColor: goldA(0.15), borderColor: goldA(0.5) }]}>
       <Text style={{ color: colors.cream, fontSize: 15, fontFamily: fonts.bodyBold }}>{children}</Text>
     </Pressable>
   );
@@ -776,7 +776,7 @@ const styles = StyleSheet.create({
   body: { fontFamily: fonts.body, fontSize: 15, color: colors.cream },
   small: { fontFamily: fonts.body, fontSize: 12, color: colors.muted },
   sips: { fontFamily: fonts.display, fontSize: 22, color: colors.gold },
-  joker: { flex: 1, height: 40, borderRadius: 12, backgroundColor: colors.raised, borderWidth: 1, borderColor: "rgba(255,182,39,0.5)", alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  joker: { flex: 1, height: 40, borderRadius: 12, backgroundColor: colors.raised, borderWidth: 1, borderColor: goldA(0.5), alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
   primary: { height: 50, borderRadius: 14, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },
   primaryText: { fontFamily: fonts.display, fontSize: 19, letterSpacing: 1.1, color: colors.ink, textTransform: "uppercase" },
   secondary: { height: 50, borderRadius: 14, backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },

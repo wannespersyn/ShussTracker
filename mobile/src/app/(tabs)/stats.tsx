@@ -41,7 +41,7 @@ import {
 import { DAY, buildScope, mineOf, periodRange, sessionsOf, type Period } from "@shared/stats-scope";
 import { StatsBlockView, blockTitle, type BlockCtx } from "@/components/stats/StatsBlocks";
 import { Button, CenterState, ErrorState } from "@/components/ui";
-import { colors, fonts } from "@/theme";
+import { colors, fonts, goldA } from "@/theme";
 
 const first = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 const dayInput = (ms: number) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -497,7 +497,7 @@ function NewScreenSheet({ open, n, onCreate, onClose }: { open: boolean; n: numb
         {options.map(([id, label, desc]) => {
           const on = tpl === id;
           return (
-            <Pressable key={id} onPress={() => setTpl(id)} style={[styles.tpl, on && { borderColor: colors.gold, backgroundColor: "rgba(255,182,39,0.1)" }]}>
+            <Pressable key={id} onPress={() => setTpl(id)} style={[styles.tpl, on && { borderColor: colors.gold, backgroundColor: goldA(0.1) }]}>
               <View style={{ width: 64, flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
                 {TEMPLATES[id].length === 0 ? (
                   <View style={{ width: 64, height: 46, borderRadius: 6, borderWidth: 1.5, borderStyle: "dashed", borderColor: "#3a4245" }} />
@@ -534,12 +534,12 @@ const styles = StyleSheet.create({
   tab: { height: 36, paddingHorizontal: 14, borderRadius: 10, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line, flexDirection: "row", alignItems: "center" },
   tabOn: { backgroundColor: colors.gold, borderColor: colors.gold },
   tabText: { fontFamily: fonts.headBold, fontSize: 15, letterSpacing: 0.9, color: colors.muted, textTransform: "uppercase" },
-  dashedGold: { borderStyle: "dashed", borderColor: "rgba(255,182,39,0.5)", backgroundColor: "transparent" },
+  dashedGold: { borderStyle: "dashed", borderColor: goldA(0.5), backgroundColor: "transparent" },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 },
   dots: { flexDirection: "row", justifyContent: "center", gap: 6, paddingVertical: 10 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#3a4245" },
-  emptyCta: { width: "100%", height: 160, borderRadius: 18, borderWidth: 2, borderStyle: "dashed", borderColor: "rgba(255,182,39,0.5)", alignItems: "center", justifyContent: "center" },
-  nameInput: { fontFamily: fonts.display, fontSize: 26, color: colors.cream, textTransform: "uppercase", borderBottomWidth: 2, borderStyle: "dashed", borderBottomColor: "rgba(255,182,39,0.5)", paddingVertical: 2 },
+  emptyCta: { width: "100%", height: 160, borderRadius: 18, borderWidth: 2, borderStyle: "dashed", borderColor: goldA(0.5), alignItems: "center", justifyContent: "center" },
+  nameInput: { fontFamily: fonts.display, fontSize: 26, color: colors.cream, textTransform: "uppercase", borderBottomWidth: 2, borderStyle: "dashed", borderBottomColor: goldA(0.5), paddingVertical: 2 },
   done: { height: 42, paddingHorizontal: 18, borderRadius: 999, backgroundColor: colors.gold, justifyContent: "center" },
   doneText: { fontFamily: fonts.headBold, fontSize: 17, letterSpacing: 1.2, color: colors.ink },
   editBlock: { borderRadius: 18, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(243,241,234,0.22)", overflow: "hidden" },
@@ -551,7 +551,7 @@ const styles = StyleSheet.create({
   size: { width: 32, height: 28, borderRadius: 6, alignItems: "center", justifyContent: "center" },
   sizeText: { fontFamily: fonts.headBold, fontSize: 13, color: colors.muted },
   footer: { position: "absolute", left: 0, right: 0, bottom: 0, padding: 20, paddingBottom: 34, backgroundColor: colors.surface },
-  addBlock: { height: 56, borderRadius: 16, borderWidth: 2, borderStyle: "dashed", borderColor: "rgba(255,182,39,0.6)", backgroundColor: colors.deep, alignItems: "center", justifyContent: "center" },
+  addBlock: { height: 56, borderRadius: 16, borderWidth: 2, borderStyle: "dashed", borderColor: goldA(0.6), backgroundColor: colors.deep, alignItems: "center", justifyContent: "center" },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
   sheet: { backgroundColor: colors.deep, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 40, gap: 10 },
   sheetTitle: { fontFamily: fonts.display, fontSize: 24, color: colors.cream, textTransform: "uppercase" },
