@@ -1,7 +1,16 @@
+/**
+ * Log page — Route: /log
+ *
+ * Picks the crew (or a rematch) and renders the LogGameWizard with the
+ * roster, Elo, duo records, beta flags and camera access (admins and players
+ * an admin granted it to). The last crew logged in (LAST_CREW_COOKIE, set by
+ * the wizard) opens straight away; `?pick=1` shows the crew picker.
+ */
 import { parseRuleset } from "@/lib/rules";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { groupMembers, groups } from "@/lib/db/schema";
 import { requireSession, requireGroupMember } from "@/lib/db/authz";
@@ -10,26 +19,27 @@ import { getGameForRematch } from "@/lib/db/games";
 import { LogGameWizard } from "@/components/log/LogGameWizard";
 import { BackButton, Card } from "@/components/ui";
 import { ChevronRightIcon } from "@/components/ui/icons/ChevronRightIcon";
-import { TEAM_COLORS, type Duo } from "@/lib/teams";
+import { LAST_CREW_COOKIE, TEAM_COLORS, type Duo } from "@/lib/teams";
 import { initialsFor } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import { format } from "@/lib/i18n";
 import { hasBeta } from "@/lib/db/beta";
+import { canUseCamera } from "@/lib/db/camera-access";
 
 export default async function LogGamePage({
   searchParams,
 }: Readonly<{
-  searchParams: Promise<{ crewId?: string; teams?: string; casual?: string; rematch?: string }>;
+  searchParams: Promise<{ crewId?: string; teams?: string; casual?: string; rematch?: string; pick?: string }>;
 }>) {
   const session = await requireSession();
   const t = await getT();
-  const { crewId, teams, rematch } = await searchParams;
-  const [start, celebrations, mat] = await Promise.all([
+  const { crewId, teams, rematch, pick } = await searchParams;
+  const [start, celebrations, camera] = await Promise.all([
     hasBeta(session.user.id, "start"),
     hasBeta(session.user.id, "celebrations"),
-    hasBeta(session.user.id, "mat"),
+    canUseCamera(session.user.id),
   ]);
-  const beta = { start, celebrations, mat };
+  const beta = { start, celebrations };
 
   // Rematch — same crew, same teams, fresh game. Self-contained: it skips
   // the crew/night picking below entirely since the original game already
@@ -64,6 +74,7 @@ export default async function LogGamePage({
         backHref={`/game/${rematch}`}
         crewName={rematchGroup?.name}
         beta={beta}
+        camera={camera}
         rules={parseRuleset(rematchGroup?.rules)}
       />
     );
@@ -88,10 +99,13 @@ export default async function LogGamePage({
     );
   }
 
+  // An explicit crewId wins, then the last crew used (unless the picker was asked for).
+  const lastCrew = (await cookies()).get(LAST_CREW_COOKIE)?.value;
   const selected =
     memberships.length === 1
       ? memberships[0]
-      : memberships.find((m) => m.groupId === crewId);
+      : (memberships.find((m) => m.groupId === crewId) ??
+        (pick ? undefined : memberships.find((m) => m.groupId === lastCrew)));
 
   if (!selected) {
     // Multiple crews and none picked yet (or an unrecognized crewId) —
@@ -128,7 +142,7 @@ export default async function LogGamePage({
     );
   }
 
-  const crewPickerHref = memberships.length > 1 ? "/log" : "/home";
+  const crewPickerHref = memberships.length > 1 ? `/log?pick=1${teamsQuery}` : undefined;
 
   const [members, group] = await Promise.all([
     db.query.groupMembers.findMany({
@@ -154,11 +168,14 @@ export default async function LogGamePage({
       groupId={selected.groupId}
       roster={roster}
       presetPlayerIds={presetPlayerIds}
-      backHref={crewPickerHref}
+      backHref="/home"
+      crewSwitchHref={crewPickerHref}
+      rememberCrew
       ratings={ratings}
       duoRecords={duoRecords}
       crewName={group?.name}
       beta={beta}
+      camera={camera}
       rules={parseRuleset(group?.rules)}
     />
   );

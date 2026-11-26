@@ -4,6 +4,8 @@
  * it starts straight away. Not in the beta → its explainer;
  * fewer than 10 season games → a "play N more" screen.
  */
+import { crewIsPro } from "@/lib/db/pro";
+import { ProGateScreen } from "@/components/pro/ProLock";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/db/authz";
@@ -60,6 +62,7 @@ export default async function WrappedPage({ searchParams }: Readonly<{ searchPar
       </Screen>
     );
   }
+  if (crew && !(await crewIsPro(crew.id))) return <ProGateScreen t={t} crewId={crew.id} feature="wrapped" backHref={closeHref} />;
   const result = crew ? await getWrapped(userId, { id: crew.id, name: crew.name }) : { ready: false as const, games: 0, need: 10 };
   if (!result.ready) {
     return (

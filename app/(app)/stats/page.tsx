@@ -3,6 +3,7 @@
  *
  * Server entry for /stats: loads the viewer's crews, games and own stats
  * layout and renders the StatsPage, or an empty state without crew/games.
+ * Building your own screens is Crew Pro; free players get the default layout.
  */
 import { requireSession } from "@/lib/db/authz";
 import { getStatsExplorerData } from "@/lib/db/stats";
@@ -11,6 +12,7 @@ import { getStatsLayout } from "@/lib/db/stats-layout";
 import { Card, LinkButton } from "@/components/ui";
 import { StatsPage as StatsView } from "@/components/stats/StatsPage";
 import { getT } from "@/lib/i18n/server";
+import { userHasPro } from "@/lib/db/pro";
 
 export default async function StatsPage() {
   const session = await requireSession();
@@ -46,5 +48,16 @@ export default async function StatsPage() {
     );
   }
 
-  return <StatsView data={data} currentUserId={userId} initialCrewId={rememberedCrewId} initialLayout={layout} />;
+  // Own screens are Crew Pro: free players see the default layout.
+  const pro = await userHasPro(userId);
+  const proCrew = rememberedCrewId && data.crews.some((c) => c.id === rememberedCrewId) ? rememberedCrewId : data.crews[0]?.id;
+  return (
+    <StatsView
+      data={data}
+      currentUserId={userId}
+      initialCrewId={rememberedCrewId}
+      initialLayout={pro ? layout : null}
+      proHref={pro ? null : `/crews/${proCrew}/pro`}
+    />
+  );
 }

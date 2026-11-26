@@ -3,7 +3,9 @@
  *
  * A player's profile as seen by the viewer: basics, their row in the most
  * active crew both share (Elo, rank, form, Elo history), achievements with
- * progress, nemesis and frequent opponents. Only for players who share a
+ * progress, nemesis and frequent opponents, and the end-of-year badges
+ * (`seasonBadges`: this season while it runs, else the last one if any was
+ * earned; null when there's nothing to show — as on the website). Only for players who share a
  * crew with the viewer (404 otherwise, so ids can't be probed).
  */
 import { eq } from "drizzle-orm";
@@ -12,7 +14,9 @@ import { requireApiUser } from "@/lib/api/session";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { requireSharesCrew } from "@/lib/db/authz";
-import { getCrewInsights, getUserCrews } from "@/lib/db/crew-insights";
+import { getCrewHistory, getCrewInsights, getUserCrews } from "@/lib/db/crew-insights";
+import { seasonBadgesFor } from "@/lib/season-badges";
+import { xmasSeasonAt } from "@/lib/season";
 import { getPlayerAchievements } from "@/lib/db/player-achievements";
 import { getNemesis } from "@/lib/db/h2h";
 import { getPlayerOpponents } from "@/lib/db/players";
@@ -38,6 +42,11 @@ export const GET = api<Ctx>(async (req, { params }) => {
   const shared = viewerCrews.find((c) => playerCrews.some((p) => p.id === c.id)) ?? playerCrews[0] ?? null;
   const insights = shared ? await getCrewInsights(shared.id) : null;
   const stats = insights?.players.find((p) => p.userId === userId) ?? null;
+  const now = new Date();
+  const badgeYear = xmasSeasonAt(now)?.year ?? (now.getUTCMonth() === 11 ? now.getUTCFullYear() : now.getUTCFullYear() - 1);
+  const badgeGames = (await Promise.all(playerCrews.map((c) => getCrewHistory(c.id)))).flatMap((h) => h.games);
+  const badges = seasonBadgesFor(badgeGames, userId, badgeYear);
+  const seasonBadges = xmasSeasonAt(now) !== null || badges.some((b) => b.got) ? badges : null;
 
   return {
     player: { ...player, isSelf: viewerId === userId },
@@ -50,5 +59,6 @@ export const GET = api<Ctx>(async (req, { params }) => {
     achievements,
     nemesis,
     opponents,
+    seasonBadges,
   };
 });

@@ -1,3 +1,9 @@
+/**
+ * Head-to-head — Route: /players/[userId]/vs/[opponentId] (Crew Pro)
+ *
+ * Two players' record against each other in a crew they share. Needs
+ * Crew Pro through any of the viewer's crews.
+ */
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
@@ -11,6 +17,8 @@ import { format } from "@/lib/i18n";
 import { firstName } from "@/lib/insights";
 import { cn } from "@/lib/cn";
 import { Avatar, Kicker, Screen } from "@/components/v2";
+import { userHasPro } from "@/lib/db/pro";
+import { ProGateScreen } from "@/components/pro/ProLock";
 
 export default async function HeadToHeadPage({ params }: Readonly<{ params: Promise<{ userId: string; opponentId: string }> }>) {
   const { userId: aId, opponentId: bId } = await params;
@@ -31,6 +39,7 @@ export default async function HeadToHeadPage({ params }: Readonly<{ params: Prom
 
   const [h2h, aCrews, bCrews, t] = await Promise.all([getHeadToHead(aId, bId), getUserCrews(aId), getUserCrews(bId), getT()]);
   const shared = aCrews.find((c) => bCrews.some((x) => x.id === c.id));
+  if (!(await userHasPro(viewerId))) return <ProGateScreen t={t} crewId={shared?.id} feature="deepStats" backHref={`/players/${aId}`} />;
   const insights = shared ? await getCrewInsights(shared.id) : null;
   const pa = insights?.players.find((p) => p.userId === aId);
   const pb = insights?.players.find((p) => p.userId === bId);

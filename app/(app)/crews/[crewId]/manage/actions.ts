@@ -1,3 +1,9 @@
+/**
+ * Manage crew actions
+ *
+ * Owner-only server actions for the manage-crew screen: rename, invite code,
+ * members, game rules, leaderboard settings and deleting the crew.
+ */
 "use server";
 
 import { invalidateCrew } from "@/lib/cache-tags";
@@ -5,8 +11,9 @@ import { invalidateCrew } from "@/lib/cache-tags";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUserId, requireGroupOwner } from "@/lib/db/authz";
-import { renameCrew, regenerateInviteCode, removeCrewMember, deleteCrew, setCrewRules } from "@/lib/db/crews";
+import { renameCrew, regenerateInviteCode, removeCrewMember, deleteCrew, setCrewBoard, setCrewRules } from "@/lib/db/crews";
 import type { Ruleset } from "@/lib/rules";
+import type { BoardSettings } from "@/lib/board";
 
 export async function renameCrewAction(groupId: string, formData: FormData) {
   const userId = await requireUserId();
@@ -57,4 +64,15 @@ export async function setCrewRulesAction(groupId: string, rules: Ruleset) {
   await setCrewRules(groupId, rules);
   invalidateCrew(groupId);
   revalidatePath("/", "layout");
+}
+
+/** Leaderboard sort, minimum games for win rate and the Christmas look. Owner only. */
+export async function setCrewBoardAction(groupId: string, board: BoardSettings): Promise<BoardSettings> {
+  const userId = await requireUserId();
+  await requireGroupOwner(userId, groupId);
+
+  const saved = await setCrewBoard(groupId, board);
+  invalidateCrew(groupId);
+  revalidatePath("/", "layout");
+  return saved;
 }

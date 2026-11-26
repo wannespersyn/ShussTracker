@@ -5,6 +5,7 @@
  * entrantPairs: [[playerId, playerId], …] }` creates a tournament with its
  * full match schedule. Every player must be in the crew and appear once;
  * double elimination needs 4, 8, 16… duos. Returns `{ tournamentId }`.
+ * Crew Pro only (402 `pro_required` for free crews).
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { api, badRequest, oneOf, readJson, str } from "@/lib/api/http";
@@ -13,6 +14,7 @@ import { db } from "@/lib/db";
 import { groupMembers } from "@/lib/db/schema";
 import { requireGroupMember } from "@/lib/db/authz";
 import { createTournament, type TournamentFormat } from "@/lib/db/tournaments";
+import { requireCrewPro } from "@/lib/db/pro";
 
 const FORMATS: TournamentFormat[] = ["single_elim", "double_elim", "round_robin"];
 
@@ -21,6 +23,7 @@ export const POST = api(async (req) => {
   const body = await readJson(req);
   const groupId = str(body, "groupId", 60);
   await requireGroupMember(userId, groupId);
+  await requireCrewPro(groupId, "tournaments");
   const name = str(body, "name", 60);
   const format = oneOf(body, "format", FORMATS);
 

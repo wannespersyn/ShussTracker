@@ -1,29 +1,33 @@
 /**
  * LogGameWizard
  *
- * The log-a-game flow: players → teams → who starts → result (winner, mama
- * counter, kruip toggle for the losers) or the beta mat logger.
+ * The log-a-game flow: players → teams → result (winner, mama counter,
+ * kruip toggle for the losers) or the beta mat logger.
  *
  * Data: saves via logGame, or hands the result to `onComplete` (tournaments).
  * Notes: mat games get kruipen derived from the rounds (lib/mat matExtras).
+ * Logging on the mat (1v1 / 2v2, for everyone) is switched with "On the mat"
+ * above the start button; the last choice is remembered on this device
+ * (USE_MAT_KEY), so it's set once. There is no separate start step.
+ * With several crews, a crew chip on the players step opens the picker.
+ * Chwazi (teams step) is for everyone, not beta.
  */
 "use client";
 
 import type { Ruleset } from "@/lib/rules";
-import { useCallback, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { shortNamesFor } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/i18n/client";
 import { format } from "@/lib/i18n";
 import { DuoPairingBoard } from "@/components/teams/DuoPairingBoard";
-import { balanceIntoDuos, pairIntoDuos, pairIntoSolos, shuffleIntoDuos, toTeamPlayers, type Duo, type RosterPlayer, type TeamPlayer } from "@/lib/teams";
+import { LAST_CREW_COOKIE, balanceIntoDuos, pairIntoDuos, pairIntoSolos, shuffleIntoDuos, toTeamPlayers, type Duo, type RosterPlayer, type TeamPlayer } from "@/lib/teams";
 import { logGame } from "@/app/(app)/log/actions";
 import { Avatar } from "@/components/v2";
 import { MatLogger } from "@/components/log/MatLogger";
-import { BetaPill } from "@/components/beta/BetaUi";
 import { ZONES, knockedMamas, matExtras, type MatGameLog } from "@/lib/mat";
-import { WhoStarts } from "@/components/beta/WhoStarts";
 import { TeamFingers } from "@/components/beta/TeamFingers";
 import { MamaShot } from "@/components/beta/MamaShot";
 import { TeamDraw } from "@/components/beta/TeamDraw";
@@ -63,16 +67,38 @@ function shotsFromMat(log: MatGameLog): { playerId: string; fieldHit: FieldHit }
 }
 const needFor = (m: Mat) => (m === "8" ? 8 : m === "2" ? 2 : 4);
 
+/** localStorage "1"/"0": the last "On the mat" choice on this device. */
+const USE_MAT_KEY = "shuss.log.useMat";
+const useMatSubs = new Set<() => void>();
+function subscribeUseMat(cb: () => void) {
+  useMatSubs.add(cb);
+  return () => useMatSubs.delete(cb);
+}
+function readUseMat(): string | null {
+  try {
+    return localStorage.getItem(USE_MAT_KEY);
+  } catch {
+    return null;
+  }
+}
+function writeUseMat(on: boolean) {
+  try {
+    localStorage.setItem(USE_MAT_KEY, on ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  useMatSubs.forEach((cb) => cb());
+}
+
 /** Log flow, one decision per screen:
  *  1. players: mat + who's playing
- *  2. teams: tap two names to swap, shuffle, balance by Elo or Chwazi (beta)
- *  3. start: beta users pick who starts (cap toss, Chwazi) and the 3-2-1,
- *     and can switch on the mat logger (beta, 1v1 / 2v2)
- *  4. play: the full-screen mat logger, which ends the game itself
- *  5. result: tap teams in finishing order + mama counts, save.
+ *  2. teams: tap two names to swap, shuffle, balance by Elo or Chwazi
+ *     (fingers on the screen; who's with who is set here afterwards)
+ *  3. play: the full-screen mat logger ("On the mat"), which ends the game
+ *  4. result: tap teams in finishing order + mama counts, save.
  * 1v1 skips the teams step. Locked teams (tournament match, rematch) and
- * presets start on 3. */
-type Step = "players" | "teams" | "start" | "play" | "result";
+ * presets start on "auto": straight to play or result, by the mat choice. */
+type Step = "players" | "teams" | "play" | "result" | "auto";
 export function LogGameWizard({
   groupId,
   roster,
@@ -83,7 +109,10 @@ export function LogGameWizard({
   ratings = {},
   duoRecords = {},
   crewName,
+  crewSwitchHref,
+  rememberCrew,
   beta,
+  camera,
   rules,
 }: Readonly<{
   /** The crew's game and house rules, for the mat logger. */
@@ -99,8 +128,14 @@ export function LogGameWizard({
   /** "W–L" per duo, keyed by the two sorted user ids joined with "|". */
   duoRecords?: Record<string, string>;
   crewName?: string;
+  /** Crew picker link (several crews): shows a crew chip on the players step. */
+  crewSwitchHref?: string;
+  /** Remember groupId as the crew /log opens on next time. */
+  rememberCrew?: boolean;
   /** Beta features switched on for the logging user (Settings › Beta). */
-  beta?: { start?: boolean; celebrations?: boolean; mat?: boolean };
+  beta?: { start?: boolean; celebrations?: boolean };
+  /** Camera logger allowed (app admin or granted by one). */
+  camera?: boolean;
 }>) {
   const router = useRouter();
   const { t } = useT();
@@ -119,19 +154,26 @@ export function LogGameWizard({
   const initialTeams = lockedTeams ?? presetTeams;
   const initialCount = initialTeams?.reduce((n, x) => n + x.players.length, 0) ?? 0;
 
-  const [step, setStep] = useState<Step>(initialTeams ? "start" : "players");
-  const [, setStartedWith] = useState<string | null>(null);
+  // Locked teams and presets skip straight to the game (mat) or the result.
+  const [rawStep, setStep] = useState<Step>(initialTeams ? "auto" : "players");
   const [mat, setMat] = useState<Mat>(initialCount === 2 ? "2" : initialCount === 8 ? "8" : "4");
   const [picked, setPicked] = useState<string[]>(initialTeams ? initialTeams.flatMap((x) => x.players.map((p) => p.id)) : []);
   const [teams, setTeams] = useState<Duo[] | null>(initialTeams);
   const [order, setOrder] = useState<string[]>([]);
-  const [useMat, setUseMat] = useState(Boolean(beta?.mat));
   const [shots, setShots] = useState<Record<string, Partial<Record<string, number>>>>({});
   const [kruip, setKruip] = useState<string[]>([]);
   const [fingers, setFingers] = useState(false);
   const [draw, setDraw] = useState<{ teams: Duo[]; mode: "random" | "balanced"; k: number } | null>(null);
   const [mama, setMama] = useState<{ name: string; team: number; k: number } | null>(null);
   const closeMama = useCallback(() => setMama(null), []);
+  // Remembered on this device (default off: logging only the winner is fastest).
+  const useMat = useSyncExternalStore(subscribeUseMat, readUseMat, () => null) === "1";
+  const setUseMat = (fn: (v: boolean) => boolean) => writeUseMat(fn(useMat));
+
+  useEffect(() => {
+    if (!rememberCrew || !groupId) return;
+    document.cookie = `${LAST_CREW_COOKIE}=${groupId}; path=/; max-age=31536000; samesite=lax`;
+  }, [rememberCrew, groupId]);
 
   const need = needFor(mat);
   const tooFew = players.length < need;
@@ -167,20 +209,20 @@ export function LogGameWizard({
   }
 
   // The mat logger handles two teams of one or two (no 8-mat yet).
-  const matOk = Boolean(beta?.mat) && mat !== "8";
+  const matOk = mat !== "8";
   const playMat = matOk && useMat;
+  const step: Step = rawStep === "auto" ? (playMat ? "play" : "result") : rawStep;
   const flow: Step[] = [
     ...(lockedTeams ? [] : (["players"] as Step[])),
     ...(lockedTeams || mat === "2" ? [] : (["teams"] as Step[])),
-    "start",
     ...(playMat ? (["play"] as Step[]) : (["result"] as Step[])),
   ];
   const stepLabel: Record<Step, string> = {
     players: t.log.stepPlayers,
     teams: t.log.stepTeams,
-    start: t.log.stepStart,
     play: t.log.stepPlay,
     result: t.log.stepResult,
+    auto: "",
   };
 
   function next() {
@@ -194,15 +236,6 @@ export function LogGameWizard({
     setStep(to);
     window.scrollTo({ top: 0 });
   }
-
-  const onStarted = useCallback(
-    (summary: string) => {
-      setStartedWith(summary);
-      setStep(playMat ? "play" : "result");
-      window.scrollTo({ top: 0 });
-    },
-    [playMat],
-  );
 
   function tapTeam(id: string) {
     if (!teams) return;
@@ -286,6 +319,7 @@ export function LogGameWizard({
 
   const winnerTeam = teams?.find((x) => x.id === finalOrder[0]);
 
+  /** "On the mat" switch above the last button before the game (beta, 1v1 / 2v2). */
   const matToggle = matOk ? (
     <button
       type="button"
@@ -296,7 +330,6 @@ export function LogGameWizard({
       <span className="flex-1 flex flex-col">
         <span className="flex items-center gap-2 font-body font-semibold text-sm">
           {t.mat.useMat}
-          <BetaPill>{t.beta.pill}</BetaPill>
         </span>
         <span className="font-body text-xs text-muted">{t.mat.useMatSub}</span>
       </span>
@@ -337,6 +370,18 @@ export function LogGameWizard({
 
       {step === "players" && (
         <>
+          {crewSwitchHref && crewName && (
+            <Link
+              href={crewSwitchHref}
+              aria-label={t.home.switchCrew}
+              className="self-start flex items-center gap-1.5 h-9 px-3.5 rounded-pill bg-surface-panel border border-line font-heading font-bold text-sm tracking-[0.04em] text-cream"
+            >
+              {crewName}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </Link>
+          )}
           <div role="group" aria-label={t.log.mat} className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-surface-panel border border-line">
             {(["4", "8", "2"] as Mat[]).map((m) => (
               <button
@@ -387,13 +432,15 @@ export function LogGameWizard({
             </>
           )}
 
+          <div className="mt-auto" />
+          {mat === "2" && !tooFew && matToggle}
           <button
             type="button"
             disabled={!shownTeams}
             onClick={next}
-            className="mt-auto h-14.5 rounded-lg bg-amber text-ink font-heading font-extrabold text-xl tracking-[0.05em] uppercase disabled:bg-surface-raised disabled:text-muted"
+            className="h-14.5 rounded-lg bg-amber text-ink font-heading font-extrabold text-xl tracking-[0.05em] uppercase disabled:bg-surface-raised disabled:text-muted"
           >
-            {shownTeams ? (mat === "2" ? t.log.nextStart : t.log.nextTeams) : format(t.log.pickMore, { n: need - picked.length })}
+            {shownTeams ? (mat === "2" ? (playMat ? t.beta.start.startGame : t.log.nextResult) : t.log.nextTeams) : format(t.log.pickMore, { n: need - picked.length })}
           </button>
         </>
       )}
@@ -403,18 +450,16 @@ export function LogGameWizard({
           <div className="flex flex-col gap-2">
             <span className="font-heading font-semibold text-[12px] tracking-[0.14em] uppercase text-muted">{t.log.teams}</span>
             <DuoPairingBoard players={pickedPlayers} teams={shownTeams} onChange={setTeams} hideShuffle />
-            <div className={cn("grid gap-2", beta?.start ? "grid-cols-3" : "grid-cols-2")}>
+            <div className="grid gap-2 grid-cols-3">
               <button type="button" onClick={() => drawTeams("random")} className="h-11 rounded-md border border-dashed border-cream/25 font-heading font-bold text-sm tracking-[0.08em] uppercase text-soft">
                 ↻ {t.log.teamShuffle}
               </button>
               <button type="button" onClick={() => drawTeams("balanced")} className="h-11 rounded-md border border-dashed border-cream/25 font-heading font-bold text-sm tracking-[0.08em] uppercase text-soft">
                 ⚖ {t.log.teamBalance}
               </button>
-              {beta?.start && (
-                <button type="button" onClick={() => setFingers(true)} className="h-11 rounded-md flex items-center justify-center gap-1.5 font-heading font-bold text-sm tracking-[0.08em] uppercase" style={{ backgroundColor: "#ffb627", color: "#111" }}>
-                  ✋ Chwazi
-                </button>
-              )}
+              <button type="button" onClick={() => setFingers(true)} className="h-11 rounded-md flex items-center justify-center gap-1.5 font-heading font-bold text-sm tracking-[0.08em] uppercase" style={{ backgroundColor: "#ffb627", color: "#111" }}>
+                ✋ Chwazi
+              </button>
             </div>
           </div>
           {draw && draw.teams.length === 2 && (
@@ -431,58 +476,27 @@ export function LogGameWizard({
           )}
           {fingers && (
             <TeamFingers
-              players={pickedPlayers.map((p) => ({ id: p.id, name: shortNames[p.id] ?? p.name }))}
+              count={pickedPlayers.length}
               onClose={() => setFingers(false)}
-              doneLabel={t.beta.start.useTeams}
-              onDone={(ids) => {
-                setTeams(pairIntoDuos(ids.map((id) => pickedPlayers.find((p) => p.id === id)!)));
-                setFingers(false);
-              }}
+              doneLabel={t.beta.start.fingerTeamsSet}
+              onDone={() => setFingers(false)}
             />
           )}
 
-          <button
-            type="button"
-            onClick={next}
-            className="mt-auto h-14.5 rounded-lg bg-amber text-ink font-heading font-extrabold text-xl tracking-[0.05em] uppercase"
-          >
-            {t.log.nextStart}
-          </button>
+          <div className="mt-auto flex flex-col gap-3">
+            {matToggle}
+            <button
+              type="button"
+              onClick={next}
+              className="h-14.5 rounded-lg bg-amber text-ink font-heading font-extrabold text-xl tracking-[0.05em] uppercase"
+            >
+              {playMat ? t.beta.start.startGame : t.log.nextResult}
+            </button>
+          </div>
         </>
       )}
 
       {mama && <MamaShot key={mama.k} name={mama.name} team={mama.team} onDone={closeMama} />}
-
-      {step === "start" && teams && (
-        <>
-          <div className="flex items-center gap-2.5 rounded-[16px] bg-surface-deep border border-line px-3.5 py-3">
-            {teams.map((team, i) => (
-              <span key={team.id} className="contents">
-                {i > 0 && <span className="font-display font-extrabold text-lg text-muted">VS</span>}
-                <span className={cn("flex-1 min-w-0 font-heading font-bold text-[17px] leading-tight", i > 0 && "text-right")}>
-                  {team.players.map((p) => shortNames[p.id] ?? p.name).join(" & ")}
-                </span>
-              </span>
-            ))}
-          </div>
-          {beta?.start ? (
-            <WhoStarts onStarted={onStarted}>
-              {matToggle}
-            </WhoStarts>
-          ) : (
-            <>
-            {matToggle}
-              <button
-                type="button"
-                onClick={() => onStarted("")}
-                className="mt-auto h-14.5 rounded-lg bg-amber text-ink font-heading font-extrabold text-xl tracking-[0.05em] uppercase"
-              >
-                {playMat ? t.beta.start.startGame : t.log.nextResult}
-              </button>
-            </>
-          )}
-        </>
-      )}
 
       {step === "play" && teams && (
         <MatLogger
@@ -491,14 +505,17 @@ export function LogGameWizard({
           names={Object.fromEntries(teams.flatMap((x) => x.players).map((p) => [p.id, shortNames[p.id] ?? p.name]))}
           saving={isPending}
           celebrate={beta?.celebrations}
+          camera={camera}
           onSave={saveMat}
-          onClose={() => setStep("start")}
+          onClose={back}
           rules={rules}
         />
       )}
 
       {step === "result" && teams && (
         <>
+          {/* Locked teams / presets skip the earlier steps: switch to the mat here. */}
+          {rawStep === "auto" && matToggle}
           <div className="flex items-center justify-between gap-2">
             <span className="font-heading font-semibold text-[12px] tracking-[0.14em] uppercase text-muted">
               {teams.length > 2 ? t.log.tapOrder : t.log.tapWinnerMama}

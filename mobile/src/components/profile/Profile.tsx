@@ -3,8 +3,9 @@
  *
  * A player's profile, shared by the player screen and the Me tab: rank in
  * the crew you share, Elo history (bar sparkline), games / W–L / win % /
- * mama, head-to-heads, achievements by category with progress, and their
- * nemesis.
+ * mama, the end-of-year badges (around Christmas, or once earned), longest
+ * win streak, head-to-heads, achievements by category with progress, and
+ * their nemesis.
  *
  * Exports: Profile
  * Data: a PlayerProfile from GET /api/v1/players/{id} (fetched by the caller).
@@ -18,6 +19,29 @@ import { Avatar, Card, Kicker, Segmented, StatTile, Txt } from "@/components/ui"
 import { colors, fonts, radius, goldA } from "@/theme";
 
 const ICON: Record<Achievement["icon"], string> = { flame: "🔥", bolt: "⚡", crown: "👑", star: "⭐", target: "🎯" };
+
+/** The three end-of-year badges, like the website: earned in gold, the rest
+ * dashed with what it takes (Winter streak shows progress). */
+function SeasonBadges({ badges }: { badges: NonNullable<PlayerProfile["seasonBadges"]> }) {
+  const { t } = useT();
+  const X = t.xbadge;
+  const got = badges.filter((b) => b.got).length;
+  const icon = { xmasShuss: "🎄", newYearThrow: "🎆", winterStreak: "❄" } as const;
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={styles.badgeTitle}>{`❄  ${format(X.title, { n: got })}`}</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {badges.map((b) => (
+          <View key={b.key} style={[styles.badge, b.got ? styles.badgeGot : styles.badgeOpen]} accessibilityLabel={X[`${b.key}Desc`]}>
+            <Text style={{ fontSize: 24, opacity: b.got ? 1 : 0.35 }}>{icon[b.key]}</Text>
+            <Text style={[styles.badgeName, { color: b.got ? colors.gold : "#5b6460" }]}>{X[b.key]}</Text>
+            {!b.got && b.need > 1 && <Txt style={{ fontSize: 10, color: colors.muted }}>{format(X.progress, { h: b.have, n: b.need })}</Txt>}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
 
 function EloBars({ history }: { history: { date: string; elo: number }[] }) {
   const values = [1000, ...history.map((h) => h.elo)].slice(-40);
@@ -77,6 +101,7 @@ export function Profile({ data, viewerId }: { data: PlayerProfile; viewerId?: st
             <StatTile label={t.home.winPct} value={`${stats.winPct}%`} tone="gold" />
             <StatTile label={t.common.mama} value={stats.mama} tone="red" />
           </View>
+          {data.seasonBadges && <SeasonBadges badges={data.seasonBadges} />}
           {stats.bestWinStreak > 0 &&
             (() => {
               const rec = data.crewStreakRecord;
@@ -195,6 +220,11 @@ export function Profile({ data, viewerId }: { data: PlayerProfile; viewerId?: st
 }
 
 const styles = StyleSheet.create({
+  badgeTitle: { fontFamily: fonts.headBold, fontSize: 17, letterSpacing: 1, textTransform: "uppercase", color: colors.cream },
+  badge: { flex: 1, aspectRatio: 1, borderRadius: 14, alignItems: "center", justifyContent: "center", gap: 6, padding: 6 },
+  badgeGot: { backgroundColor: "rgba(255,182,39,0.10)", borderWidth: 1, borderColor: colors.gold },
+  badgeOpen: { backgroundColor: colors.deep, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(243,241,234,0.14)" },
+  badgeName: { fontFamily: fonts.bodyBold, fontSize: 11, textAlign: "center" },
   head: { flexDirection: "row", alignItems: "center", gap: 14 },
   h2h: {
     flexDirection: "row",

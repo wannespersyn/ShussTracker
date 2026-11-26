@@ -3,7 +3,7 @@
  *
  * Create a rotation tournament, log one of its games (a normal game record
  * linked back to the slot), change it mid-night (mats, rounds, line-up,
- * standings order) and end it early. Rules live in lib/services/rotations.ts
+ * standings order), end it early or delete it with its games. Rules live in lib/services/rotations.ts
  * (shared with the app API); these add the session and the redirects.
  */
 "use server";
@@ -12,7 +12,8 @@ import { redirect } from "next/navigation";
 import { requireUserId } from "@/lib/db/authz";
 import type { RotationUpdate } from "@/lib/db/rotations";
 import type { RotationMode } from "@/lib/rotation";
-import { createRotationAs, finishRotationAs, playRotationGameAs, updateRotationAs, type PlayRotationGameInput } from "@/lib/services/rotations";
+import { invalidateCrew } from "@/lib/cache-tags";
+import { createRotationAs, deleteRotationAs, finishRotationAs, playRotationGameAs, updateRotationAs, type PlayRotationGameInput } from "@/lib/services/rotations";
 
 export type { PlayRotationGameInput };
 
@@ -45,4 +46,12 @@ export async function updateRotationAction(rotationId: string, update: RotationU
   const userId = await requireUserId();
   await updateRotationAs(userId, rotationId, update);
   redirect(`/americano/${rotationId}`);
+}
+
+/** Crew owner / app admin: deletes the rotation and every game played in it. */
+export async function deleteRotationAction(rotationId: string) {
+  const userId = await requireUserId();
+  const { groupId } = await deleteRotationAs(userId, rotationId);
+  invalidateCrew(groupId);
+  redirect(`/crews/${groupId}/tournaments`);
 }

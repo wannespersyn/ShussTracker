@@ -5,6 +5,7 @@
  * repo root). Dates arrive as ISO strings.
  */
 import type { Ruleset } from "@shared/rules";
+import type { BoardSettings } from "@shared/board";
 export type BetaKey = "wrapped" | "start" | "celebrations" | "mat" | "camera";
 export type BetaInfo = { optIn: boolean; newCount: number; features: Record<BetaKey, boolean>; disabled: string[] };
 
@@ -79,7 +80,7 @@ export type SessionInsight = {
 };
 
 export type CrewDetail = {
-  crew: { id: string; name: string; createdBy: string; isOwner: boolean; plan: string; isPro: boolean; inviteCode?: string; rules: Ruleset; rulesSet: boolean };
+  crew: { id: string; name: string; createdBy: string; isOwner: boolean; plan: string; isPro: boolean; inviteCode?: string; rules: Ruleset; rulesSet: boolean; board: BoardSettings };
   insights: {
     players: PlayerInsight[];
     duos: DuoInsight[];
@@ -87,6 +88,10 @@ export type CrewDetail = {
     totalGames: number;
     firstGameAt: string | null;
   };
+  /** 1 Dec – 6 Jan when the crew keeps Christmas on, else null. */
+  season: { key: string; start: string; end: string; daysLeft: number } | null;
+  /** That season's board (Elo from 1000); Pro crews only, else null. */
+  seasonInsights: CrewDetail["insights"] | null;
   guests: { id: string; name: string; claimToken: string | null }[];
   tournaments: { id: string; name: string; format: string; status: "setup" | "active" | "completed"; createdAt: string }[];
   events: CrewEvent[];
@@ -160,6 +165,29 @@ export type CelebrationMoment =
   | { kind: "climb"; from: number; to: number; crew: string; rows: RankRow[]; oldSlot: number; newSlot: number; eloBefore: number; eloAfter: number }
   | { kind: "achievement"; name: string; desc: string; icon: string; have: number; need: number; before: number; rarity: number };
 
+/** The website's night-by-night feed, from GET /crews/{id}/feed. */
+export type FeedSessionMeta = { games: number; players: number; mvp: { name: string; wins: number } | null } | null;
+export type FeedHighlight = (
+  | { kind: "badge"; gameId: string; badge: string; players: string }
+  | { kind: "upset"; gameId: string; winners: string; losers: string; gain: number }
+  | { kind: "streak"; gameId: string; winners: string; broken: string; n: number; gain: number }
+  | { kind: "record"; gameId: string; record: { kind: RecordKind; value: number; previous: number; name: string | null; previousName: string | null } }
+  | { kind: "mvp"; gameId: null; name: string; wins: number; eloDelta: number }
+) & { reactions: ReactionTally[] | null; commentCount: number | null };
+export type FeedNight = {
+  night: string;
+  session: FeedSessionMeta;
+  highlight: FeedHighlight | null;
+  games: { id: string; winners: string; losers: string; mama: number; gain: number; reactions: ReactionTally[]; commentCount: number }[];
+};
+export type CrewFeed = {
+  games: FeedGame[];
+  records: CrewRecord[];
+  nights: FeedNight[];
+  older: { night: string; session: FeedSessionMeta }[];
+  movers: { userId: string; name: string; move: number; from: number; to: number }[];
+};
+
 export type FeedGame = {
   id: string;
   playedAt: string;
@@ -190,6 +218,8 @@ export type PlayerProfile = {
   achievements: Achievement[];
   nemesis: { opponentId: string; opponentName: string; wins: number; losses: number } | null;
   opponents: { userId: string; name: string; timesPlayed: number }[];
+  /** End-of-year badges, or null when there's nothing to show. */
+  seasonBadges: { key: "xmasShuss" | "newYearThrow" | "winterStreak"; year: number; got: boolean; have: number; need: number }[] | null;
 };
 
 export type HeadToHead = {

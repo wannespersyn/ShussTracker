@@ -1,6 +1,7 @@
 /**
  * Player profile — crew rank line, headline stats, longest win streak (vs the
- * crew record), Elo sparkline, achievements strip, nemesis and head-to-heads.
+ * crew record), Elo sparkline, end-of-year badges (around Christmas, or once
+ * earned), achievements strip, nemesis and head-to-heads.
  */
 import Link from "next/link";
 import { eq } from "drizzle-orm";
@@ -11,8 +12,11 @@ import { requireSession, requireSharesCrew } from "@/lib/db/authz";
 import { getPlayerOpponents } from "@/lib/db/players";
 import { getPlayerAchievements } from "@/lib/db/player-achievements";
 import { ACHIEVEMENT_ICON_PATH } from "@/lib/achievements-v2";
+import { seasonBadgesFor } from "@/lib/season-badges";
+import { xmasSeasonAt } from "@/lib/season";
+import { SeasonBadges } from "@/components/players/SeasonBadges";
 import { getNemesis } from "@/lib/db/h2h";
-import { getCrewInsights, getUserCrews } from "@/lib/db/crew-insights";
+import { getCrewHistory, getCrewInsights, getUserCrews } from "@/lib/db/crew-insights";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { format } from "@/lib/i18n";
 import { firstName } from "@/lib/insights";
@@ -58,6 +62,12 @@ export default async function PlayerProfilePage({ params }: Readonly<{ params: P
   );
   const holdsRecord = !!me && !!recordHolder && me.bestWinStreak >= recordHolder.bestWinStreak;
   const name = player.name ?? t.more.player;
+  // End-of-year badges: this season while it runs, else the last one if any was earned.
+  const now = new Date();
+  const badgeYear = xmasSeasonAt(now)?.year ?? (now.getUTCMonth() === 11 ? now.getUTCFullYear() : now.getUTCFullYear() - 1);
+  const badgeGames = (await Promise.all(playerCrews.map((c) => getCrewHistory(c.id)))).flatMap((h) => h.games);
+  const seasonBadges = seasonBadgesFor(badgeGames, viewedId, badgeYear);
+  const showBadges = xmasSeasonAt(now) !== null || seasonBadges.some((b) => b.got);
   const earned = achievements.filter((a) => a.got);
   const nextUp = achievements.filter((a) => !a.got).sort((a, b) => b.have / b.need - a.have / a.need)[0];
   const strip = [...[...earned].sort((a, b) => b.need - a.need).slice(0, nextUp ? 3 : 4), ...(nextUp ? [nextUp] : [])];
@@ -103,6 +113,7 @@ export default async function PlayerProfilePage({ params }: Readonly<{ params: P
             ]}
           />
           {showWrapped && <WrappedBanner variant="profile" season={seasonLabel(t)} />}
+          {showBadges && <SeasonBadges badges={seasonBadges} t={t} />}
           {me.bestWinStreak > 0 && (
             <Panel className={cn("flex items-center gap-3.5 px-4 py-3.5 rounded-[18px]", holdsRecord && "border-[#ff7a2f]/60")}>
               <svg viewBox="0 0 24 24" className="w-9 h-9 shrink-0 text-[#ff7a2f]" fill="currentColor" aria-hidden="true">

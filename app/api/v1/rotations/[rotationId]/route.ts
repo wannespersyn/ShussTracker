@@ -6,13 +6,17 @@
  *         adding players) and whether the viewer may organize it.
  * PATCH → organizer: `{ mats, rounds, activeIds, addIds, tiebreaks }`
  *         changes it mid-night (lib/db/rotations.ts updateRotation).
+ * DELETE → crew owner / app admin: deletes it and every game played in it
+ *          (Elo and stats are recalculated without them).
  */
 import { eq } from "drizzle-orm";
-import { api, badRequest, notFound, readJson } from "@/lib/api/http";
+import { ApiError, api, badRequest, notFound, readJson } from "@/lib/api/http";
 import { requireApiUser } from "@/lib/api/session";
 import { db } from "@/lib/db";
 import { groups } from "@/lib/db/schema";
-import { requireRotationMember, updateRotationAs } from "@/lib/services/rotations";
+import { deleteRotationAs, requireRotationMember, updateRotationAs } from "@/lib/services/rotations";
+import { isCrewAdmin } from "@/lib/db/game-permissions";
+import { expireCrew } from "@/lib/cache-tags";
 import { getCrewInsights } from "@/lib/db/crew-insights";
 import { TIEBREAK_KEYS, type TiebreakKey } from "@/lib/rotation";
 
@@ -31,14 +35,16 @@ export const GET = api<Ctx>(async (req, { params }) => {
   const userId = await requireApiUser(req);
   const { rotationId } = await params;
   const rotation = await load(rotationId, userId);
-  const [crew, insights] = await Promise.all([
+  const [crew, insights, canDelete] = await Promise.all([
     db.query.groups.findFirst({ where: eq(groups.id, rotation.groupId), columns: { id: true, name: true, createdBy: true } }),
     getCrewInsights(rotation.groupId),
+    isCrewAdmin(rotation.groupId, userId),
   ]);
   return {
     rotation,
     crew: crew ? { id: crew.id, name: crew.name } : null,
     canManage: rotation.createdBy === userId || crew?.createdBy === userId,
+    canDelete,
     roster: insights.players.map((p) => ({ id: p.userId, name: p.name, isGuest: p.isGuest, elo: p.elo, games: p.games })),
   };
 });
@@ -60,6 +66,20 @@ export const PATCH = api<Ctx>(async (req, { params }) => {
     await updateRotationAs(userId, rotationId, { mats: Math.min(8, Math.max(1, Math.round(mats))), rounds, activeIds, addIds, tiebreaks });
   } catch (e) {
     if (e instanceof Error && /crew|players/.test(e.message)) throw badRequest(e.message);
+    throw e;
+  }
+});
+
+export const DELETE = api<Ctx>(async (req, { params }) => {
+  const userId = await requireApiUser(req);
+  const { rotationId } = await params;
+  await load(rotationId, userId);
+  try {
+    const { groupId, deletedGames } = await deleteRotationAs(userId, rotationId);
+    expireCrew(groupId);
+    return { deletedGames };
+  } catch (e) {
+    if ((e as Error).name === "ForbiddenError") throw new ApiError(403, "forbidden", (e as Error).message);
     throw e;
   }
 });

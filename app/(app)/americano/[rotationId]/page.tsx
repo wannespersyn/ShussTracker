@@ -30,7 +30,8 @@ import {
   StandingsTable,
   type RotationTab,
 } from "@/components/rotation/RotationScreens";
-import { finishRotationAction } from "../actions";
+import { deleteRotationAction, finishRotationAction } from "../actions";
+import { isCrewAdmin } from "@/lib/db/game-permissions";
 
 export default async function RotationPage({
   params,
@@ -46,7 +47,11 @@ export default async function RotationPage({
   } catch {
     notFound();
   }
-  const [t, crew] = await Promise.all([getT(), db.query.groups.findFirst({ where: eq(groups.id, rotation.groupId), columns: { createdBy: true } })]);
+  const [t, crew, mayDelete] = await Promise.all([
+    getT(),
+    db.query.groups.findFirst({ where: eq(groups.id, rotation.groupId), columns: { createdBy: true } }),
+    isCrewAdmin(rotation.groupId, userId),
+  ]);
   const R = t.rot;
   const nameOf = new Map(rotation.players.map((p) => [p.id, firstName(p.name)]));
   const name = (id: string) => nameOf.get(id) ?? t.more.player;
@@ -106,6 +111,16 @@ export default async function RotationPage({
       )}
 
       {tab === "rounds" && <RoundsTab v={rotation} R={R} name={name} finishSlot={finish} />}
+
+      {mayDelete && (
+        <div className="flex justify-center pt-2">
+          <ConfirmForm action={deleteRotationAction.bind(null, rotation.id)} confirmMessage={R.deleteConfirm}>
+            <button type="submit" className="h-10 px-4 rounded-pill border border-red-pale/45 text-red-pale font-heading font-bold text-sm tracking-[0.08em]">
+              {R.delete}
+            </button>
+          </ConfirmForm>
+        </div>
+      )}
     </Screen>
   );
 }

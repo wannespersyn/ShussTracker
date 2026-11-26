@@ -15,6 +15,9 @@ import { cn } from "@/lib/cn";
 import { Kicker, Screen } from "@/components/v2";
 import { getT } from "@/lib/i18n/server";
 import { format, type Dictionary } from "@/lib/i18n";
+import { ConfirmForm } from "@/components/ui";
+import { isCrewAdmin } from "@/lib/db/game-permissions";
+import { deleteTournamentAction } from "./actions";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const short = (e: TournamentEntrantView | null, tbd = "—") => (e ? e.names.split(" & ").map((n) => cap(firstName(n))).join(" & ") : tbd);
@@ -42,6 +45,7 @@ export default async function TournamentPage({ params }: Readonly<{ params: Prom
   const upNext = all.find((x) => x.m.entrantA && x.m.entrantB && !x.m.gameId);
   const entrantCount = new Set(all.flatMap((x) => [x.m.entrantA?.id, x.m.entrantB?.id]).filter(Boolean)).size;
   const live = tournament.status !== "completed";
+  const mayDelete = await isCrewAdmin(tournament.groupId, session.user.id);
 
   return (
     <Screen className="gap-4">
@@ -142,6 +146,16 @@ export default async function TournamentPage({ params }: Readonly<{ params: Prom
               ))}
             </div>
           ))}
+        </div>
+      )}
+
+      {mayDelete && (
+        <div className="flex justify-center pt-2">
+          <ConfirmForm action={deleteTournamentAction.bind(null, tournament.id)} confirmMessage={T.deleteConfirm}>
+            <button type="submit" className="h-10 px-4 rounded-pill border border-red-pale/45 text-red-pale font-heading font-bold text-sm tracking-[0.08em]">
+              {T.delete}
+            </button>
+          </ConfirmForm>
         </div>
       )}
     </Screen>

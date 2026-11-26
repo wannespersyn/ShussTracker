@@ -6,7 +6,8 @@ import { requireAdmin } from "@/lib/admin";
 import { getAllFeedback } from "@/lib/db/feedback";
 import { feedbackStatusEnum } from "@/lib/db/schema";
 import { cn } from "@/lib/cn";
-import { setFeedbackStatusAction } from "./actions";
+import { grantCameraAction, revokeCameraAction, setFeedbackStatusAction } from "./actions";
+import { cameraAccessList } from "@/lib/db/camera-access";
 import { getBetaAdminStats } from "@/lib/db/beta";
 import { BetaAdmin } from "./BetaAdmin";
 
@@ -18,9 +19,9 @@ const DAY = 24 * 3600 * 1000;
 
 /** Internal desktop dashboard (English only): KPIs, crew activity and the
  * feedback inbox. */
-export default async function AdminPage({ searchParams }: Readonly<{ searchParams: Promise<{ view?: string; p?: string; status?: string }> }>) {
+export default async function AdminPage({ searchParams }: Readonly<{ searchParams: Promise<{ view?: string; p?: string; status?: string; missing?: string }> }>) {
   await requireAdmin();
-  const { view, p, status: statusFilter } = await searchParams;
+  const { view, p, status: statusFilter, missing } = await searchParams;
   const period: Period = p === "7" || p === "all" ? p : "30";
   const since = period === "all" ? sql`'-infinity'::timestamp` : sql`now() - (${Number(period)} * interval '1 day')`;
 
@@ -70,6 +71,8 @@ export default async function AdminPage({ searchParams }: Readonly<{ searchParam
   const open = items.filter((f) => f.status !== "done" && f.status !== "declined");
   const showFeedback = view === "feedback";
   const showBeta = view === "beta";
+  const showCamera = view === "camera";
+  const cameraUsers = showCamera ? await cameraAccessList() : [];
   const betaStats = showBeta ? await getBetaAdminStats() : null;
   const shown = statusFilter ? items.filter((f) => f.status === statusFilter) : items;
 
@@ -84,7 +87,7 @@ export default async function AdminPage({ searchParams }: Readonly<{ searchParam
           <span className="font-heading font-extrabold text-xl tracking-[0.06em]">SHUSSAPP ADMIN</span>
         </div>
         <nav aria-label="Admin" className="flex flex-col gap-1">
-          <SideLink href={q({ view: undefined, status: undefined })} active={!showFeedback && !showBeta}>
+          <SideLink href={q({ view: undefined, status: undefined })} active={!showFeedback && !showBeta && !showCamera}>
             Overview
           </SideLink>
           <SideLink href={q({ view: "feedback" })} active={showFeedback}>
@@ -93,14 +96,17 @@ export default async function AdminPage({ searchParams }: Readonly<{ searchParam
           <SideLink href={q({ view: "beta", status: undefined })} active={showBeta}>
             Beta
           </SideLink>
+          <SideLink href={q({ view: "camera", status: undefined })} active={showCamera}>
+            Camera access
+          </SideLink>
           <SideLink href="/home">Back to the app</SideLink>
         </nav>
       </aside>
 
       <main className="flex-[999_1_640px] min-w-0 flex flex-col gap-5">
         <div className="flex flex-wrap justify-between items-end gap-3">
-          <h1 className="font-display font-extrabold text-5xl leading-none uppercase">{showBeta ? "Beta" : showFeedback ? "Feedback" : "Overview"}</h1>
-          {!showFeedback && !showBeta && (
+          <h1 className="font-display font-extrabold text-5xl leading-none uppercase">{showCamera ? "Camera" : showBeta ? "Beta" : showFeedback ? "Feedback" : "Overview"}</h1>
+          {!showFeedback && !showBeta && !showCamera && (
             <div role="group" aria-label="Period" className="flex gap-1 p-1 rounded-md bg-surface-deep border border-line">
               {(
                 [
@@ -121,7 +127,46 @@ export default async function AdminPage({ searchParams }: Readonly<{ searchParam
           )}
         </div>
 
-        {betaStats ? (
+        {showCamera ? (
+          <section className="flex flex-col gap-4 max-w-2xl">
+            <p className="text-sm text-soft">
+              The camera logger is invite-only: what it logs becomes training data. Give it to players you trust; admins always have it.
+            </p>
+            <form action={grantCameraAction} className="flex gap-2">
+              <label htmlFor="cam-email" className="sr-only">
+                Email
+              </label>
+              <input
+                id="cam-email"
+                name="email"
+                type="email"
+                required
+                placeholder="player@email.com"
+                className="flex-1 h-11 px-3.5 rounded-md bg-surface-deep border border-line-strong text-cream"
+              />
+              <button type="submit" className="h-11 px-4 rounded-md bg-amber text-ink font-heading font-extrabold tracking-[0.06em] uppercase">
+                Give access
+              </button>
+            </form>
+            {missing && <p role="alert" className="text-sm text-red-pale">No signed-up player with {missing}.</p>}
+            <div className="rounded-[14px] bg-surface-deep border border-line overflow-hidden">
+              {cameraUsers.length === 0 && <p className="px-4 py-3 text-sm text-muted">Nobody yet.</p>}
+              {cameraUsers.map((u) => (
+                <div key={u.id} className="flex items-center gap-3 px-4 py-2.5 border-b border-line last:border-b-0">
+                  <span className="flex-1 min-w-0 flex flex-col">
+                    <span className="font-semibold truncate">{u.name ?? "—"}</span>
+                    <span className="text-xs text-muted truncate">{u.email}</span>
+                  </span>
+                  <form action={revokeCameraAction.bind(null, u.id)}>
+                    <button type="submit" className="h-9 px-3 rounded-pill border border-red-pale/45 text-red-pale font-heading font-bold text-xs tracking-[0.08em] uppercase">
+                      Remove
+                    </button>
+                  </form>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : betaStats ? (
           <BetaAdmin stats={betaStats} fmt={fmt} />
         ) : showFeedback ? (
           <section className="flex flex-col gap-3">

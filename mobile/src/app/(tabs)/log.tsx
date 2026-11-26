@@ -2,8 +2,8 @@
  * Log tab — Route: /log
  *
  * Logs a game in the selected crew (components/log/LogGame.tsx), then
- * refreshes the crew screens and opens the new game. `?teams=` (from
- * Chwazi) preloads the teams.
+ * refreshes the crew screens and opens the new game. `?teams=` (a rematch)
+ * preloads the teams. The crew dropdown is on the players step.
  *
  * Data: GET /api/v1/crews/{crewId} for the roster, Elo and duo records.
  */
@@ -13,11 +13,9 @@ import { useCrew } from "@/lib/crew";
 import { useQuery } from "@/lib/useQuery";
 import type { CrewDetail } from "@/api/types";
 import { CenterState, ErrorState } from "@/components/ui";
-import { CrewSwitcher } from "@/components/CrewSwitcher";
 import { NoCrew } from "@/components/crew/NoCrew";
 import { LogGame } from "@/components/log/LogGame";
 import { colors } from "@/theme";
-import { View } from "react-native";
 
 export default function LogTab() {
   const { crew, version, invalidate } = useCrew();
@@ -30,12 +28,10 @@ export default function LogTab() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={["top"]}>
-      <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
-        <CrewSwitcher />
-      </View>
       <LogGame
         key={`${q.data.crew.id}:${teams ?? ""}`}
         detail={q.data}
+        crewSwitch
         presetPlayerIds={teams ? teams.split(",") : undefined}
         onSaved={(gameId) => {
           if (teams) router.setParams({ teams: undefined });

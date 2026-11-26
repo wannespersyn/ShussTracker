@@ -14,7 +14,6 @@ import { redirect } from "next/navigation";
 import { requireUserId, requireGroupMember } from "@/lib/db/authz";
 import { createGameRecord, type GameTeamInput, type ShotInput } from "@/lib/db/games";
 import type { MatGameLog } from "@/lib/mat";
-import { hasBeta } from "@/lib/db/beta";
 
 export type LogGameInput = {
   groupId: string;
@@ -29,7 +28,7 @@ export async function logGame(input: LogGameInput) {
   await requireGroupMember(userId, input.groupId);
 
   // The detailed mat log is a beta feature: only stored for users who have it on.
-  const mat = input.mat && (await hasBeta(userId, "mat")) ? input.mat : undefined;
+  const mat = input.mat;
   const { gameId } = await createGameRecord({ ...input, mat, createdBy: userId });
 
   invalidateCrew(input.groupId);

@@ -60,6 +60,7 @@ function RootStack() {
         <Stack.Screen name="vs/[a]/[b]" />
         <Stack.Screen name="duos" />
         <Stack.Screen name="feedback" />
+        <Stack.Screen name="settings" />
         <Stack.Screen name="crews/[id]/tournaments" />
         <Stack.Screen name="americano/new" />
         <Stack.Screen name="americano/[id]/index" />

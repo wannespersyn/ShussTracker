@@ -3,22 +3,27 @@
  *
  * The app's log-a-game flow, the same steps as the website's wizard:
  *  1. players — mat (4-mat / 8-mat / 1v1) and who's playing;
- *  2. teams — tap two names to swap, shuffle, balance by Elo, or (beta)
- *     Chwazi with fingers on the names; draws animate for beta users;
- *  3. start — (beta) who starts: cap toss, Chwazi or no preference, plus
- *     the 3-2-1; (beta) switch on logging on the mat;
- *  4. play — the full-screen mat logger (beta), which ends the game itself;
- *  5. result — tap teams in finishing order, count mama hits, mark kruipen
+ *  2. teams — tap two names to swap, shuffle, balance by Elo, or Chwazi
+ *     (fingers on the screen; who's with who is set here afterwards);
+ *     draws animate for beta users;
+ *  3. play — the full-screen mat logger (1v1 and 2v2, for everyone), when
+ *     "On the mat" above the start button is on; the last choice is
+ *     remembered on the device (USE_MAT_KEY); the logger ends the game itself;
+ *  4. result — tap teams in finishing order, count mama hits, mark kruipen
  *     for the losers; save.
+ * With several crews and `crewSwitch`, the crew dropdown sits on the players
+ * step (as on the website's crew chip). There is no separate Chwazi screen.
  * 1v1 skips the teams step. Locked teams (tournament or Americano game)
- * and presets (Chwazi, rematch) start on step 3.
+ * and presets (Chwazi, rematch) start on "auto": straight to play or
+ * result, by the mat choice (switchable on the result step).
  *
  * Data: POST /api/v1/games, or `submit` (tournaments, Americano); calls
  *       `onSaved(gameId)` afterwards.
  * Notes: mat games derive kruipen from the rounds (@shared/mat matExtras)
  * and store one classic shot per throw, like the website.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import * as SecureStore from "expo-secure-store";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { api, ApiError } from "@/api/client";
@@ -29,13 +34,16 @@ import { balanceIntoDuos, pairIntoDuos, pairIntoSolos, shortNamesFor, shuffleInt
 import { ZONES, knockedMamas, matExtras, type MatGameLog } from "@shared/mat";
 import { Avatar, Button, Kicker, Toggle, Txt } from "@/components/ui";
 import { MatLogger } from "@/components/log/MatLogger";
+import { CrewSwitcher } from "@/components/CrewSwitcher";
 import { MamaShot } from "@/components/beta/MamaShot";
-import { FingerPicker, TeamDraw, TeamFingers } from "@/components/beta/Start";
+import { TeamDraw, TeamFingers } from "@/components/beta/Start";
 import { colors, fonts, radius } from "@/theme";
 
 type Mat = "2" | "4" | "8";
 type FieldHit = "1" | "2" | "3" | "mama" | "mama_out" | "miss";
-type Step = "players" | "teams" | "start" | "play" | "result";
+type Step = "players" | "teams" | "play" | "result" | "auto";
+/** SecureStore "1"/"0": the last "On the mat" choice on this device. */
+const USE_MAT_KEY = "shuss.log.useMat";
 const needFor = (m: Mat) => (m === "8" ? 8 : m === "2" ? 2 : 4);
 let keySeq = 0;
 /** Fresh key to replay an animation. */
@@ -77,6 +85,7 @@ export function LogGame({
   presetPlayerIds,
   lockedTeams,
   submit,
+  crewSwitch,
 }: {
   detail: CrewDetail;
   onSaved: (gameId: string) => void;
@@ -86,6 +95,8 @@ export function LogGame({
   lockedTeams?: Team[];
   /** Custom save; resolves with the new game's id (or null: already logged). */
   submit?: (result: SaveResult) => Promise<string | null>;
+  /** Show the crew dropdown on the players step (Log tab only). */
+  crewSwitch?: boolean;
 }) {
   const { t } = useT();
   const { me } = useAuth();
@@ -107,13 +118,27 @@ export function LogGame({
     return { mat: String(players.length) as Mat, ids: players.map((p) => p.id), teams: players.length === 2 ? pairIntoSolos(players) : pairIntoDuos(players) };
   });
 
-  const [step, setStep] = useState<Step>(preset ? "start" : "players");
+  // Locked teams and presets skip straight to the game (mat) or the result.
+  const firstStep: Step = preset ? "auto" : "players";
+  const [rawStep, setStep] = useState<Step>(firstStep);
+  // Remembered on this device (default off: logging only the winner is fastest).
+  const [useMat, setUseMatState] = useState(false);
+  useEffect(() => {
+    SecureStore.getItemAsync(USE_MAT_KEY)
+      .then((v) => setUseMatState(v === "1"))
+      .catch(() => {});
+  }, []);
+  const setUseMat = (fn: (v: boolean) => boolean) =>
+    setUseMatState((v) => {
+      const n = fn(v);
+      SecureStore.setItemAsync(USE_MAT_KEY, n ? "1" : "0").catch(() => {});
+      return n;
+    });
   const [mat, setMat] = useState<Mat>(preset?.mat ?? "4");
   const [picked, setPicked] = useState<string[]>(preset?.ids ?? []);
   const [teams, setTeams] = useState<Team[] | null>(preset?.teams ?? null);
   const [swapFrom, setSwapFrom] = useState<string | null>(null);
   const [order, setOrder] = useState<string[]>([]);
-  const [useMat, setUseMat] = useState(Boolean(beta?.mat));
   const [mamas, setMamas] = useState<Record<string, number>>({});
   const [kruip, setKruip] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -121,8 +146,6 @@ export function LogGame({
   const [draw, setDraw] = useState<{ teams: Team[]; mode: "random" | "balanced"; k: number } | null>(null);
   const [fingers, setFingers] = useState(false);
   const [mama, setMama] = useState<{ name: string; team: number; k: number } | null>(null);
-  const [startOpt, setStartOpt] = useState<"chwazi" | "none">("chwazi");
-  const [startOpen, setStartOpen] = useState<null | "chwazi">(null);
   const closeMama = useCallback(() => setMama(null), []);
 
   const need = needFor(mat);
@@ -131,15 +154,15 @@ export function LogGame({
   const teamName = (team: Team) => team.players.map((p) => name(p.id)).join(" & ");
   const pickedPlayers = roster.filter((p) => picked.includes(p.id));
 
-  const matOk = Boolean(beta?.mat) && mat !== "8";
+  const matOk = mat !== "8";
   const playMat = matOk && useMat;
+  const step: Step = rawStep === "auto" ? (playMat ? "play" : "result") : rawStep;
   const flow: Step[] = [
     ...(lockedTeams ? [] : (["players"] as Step[])),
     ...(lockedTeams || mat === "2" ? [] : (["teams"] as Step[])),
-    "start",
     ...(playMat ? (["play"] as Step[]) : (["result"] as Step[])),
   ];
-  const stepLabel: Record<Step, string> = { players: t.log.stepPlayers, teams: t.log.stepTeams, start: t.log.stepStart, play: t.log.stepPlay, result: t.log.stepResult };
+  const stepLabel: Record<Step, string> = { players: t.log.stepPlayers, teams: t.log.stepTeams, play: t.log.stepPlay, result: t.log.stepResult, auto: "" };
 
   function pickMat(m: Mat) {
     setMat(m);
@@ -188,14 +211,6 @@ export function LogGame({
     if (i > 0) setStep(flow[i - 1]);
     else router.back();
   }
-  function started() {
-    setStartOpen(null);
-    setStep(playMat ? "play" : "result");
-  }
-  function start() {
-    if (!beta?.start || startOpt === "none") return started();
-    setStartOpen(startOpt);
-  }
 
   function tapTeam(id: string) {
     if (!teams) return;
@@ -233,7 +248,7 @@ export function LogGame({
               },
             })
           ).gameId;
-      setStep(lockedTeams ? "start" : "players");
+      setStep(firstStep);
       setPicked([]);
       setTeams(lockedTeams ?? null);
       setOrder([]);
@@ -287,11 +302,24 @@ export function LogGame({
         saving={saving}
         celebrate={beta?.celebrations}
         onSave={saveMat}
-        onClose={() => setStep("start")}
+        onClose={back}
         rules={detail.crew.rules}
       />
     );
   }
+
+  /** "On the mat" switch above the last button before the game (beta, 1v1 / 2v2). */
+  const matToggle = matOk ? (
+    <Pressable onPress={() => setUseMat((v) => !v)} style={styles.option} accessibilityRole="switch" accessibilityState={{ checked: useMat }}>
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Txt v="bodySemi">{t.mat.useMat}</Txt>
+        </View>
+        <Txt style={styles.small}>{t.mat.useMatSub}</Txt>
+      </View>
+      <Toggle on={useMat} />
+    </Pressable>
+  ) : null;
 
   const at = flow.indexOf(step);
   return (
@@ -303,13 +331,7 @@ export function LogGame({
         <Txt v="heading" style={styles.title}>
           {t.log.title}
         </Txt>
-        {step === "players" ? (
-          <Pressable onPress={() => router.push("/chwazi")} style={styles.chwazi}>
-            <Txt style={{ fontFamily: fonts.bodySemi, fontSize: 13 }}>🎲 Chwazi</Txt>
-          </Pressable>
-        ) : (
-          <View style={{ width: 40 }} />
-        )}
+        <View style={{ width: 40 }} />
       </View>
 
       <View style={{ flexDirection: "row", gap: 6 }}>
@@ -323,6 +345,7 @@ export function LogGame({
 
       {step === "players" && (
         <>
+          {crewSwitch && <CrewSwitcher />}
           <View style={styles.mats}>
             {(["4", "8", "2"] as Mat[]).map((m) => (
               <Pressable key={m} onPress={() => pickMat(m)} style={[styles.matBtn, mat === m && { backgroundColor: colors.gold }]} accessibilityState={{ selected: mat === m }}>
@@ -353,8 +376,9 @@ export function LogGame({
               </View>
             </>
           )}
+          {mat === "2" && !tooFew && matToggle}
           <Button
-            label={picked.length === need ? (mat === "2" ? t.log.nextStart : t.log.nextTeams) : format(t.log.pickMore, { n: Math.max(0, need - picked.length) })}
+            label={picked.length === need ? (mat === "2" ? (playMat ? t.beta.start.startGame : t.log.nextResult) : t.log.nextTeams) : format(t.log.pickMore, { n: Math.max(0, need - picked.length) })}
             disabled={picked.length !== need}
             onPress={next}
           />
@@ -386,66 +410,19 @@ export function LogGame({
             <Pressable onPress={() => drawTeams("balanced")} style={styles.dashed}>
               <Text style={styles.dashedText}>{`⚖ ${t.log.teamBalance}`}</Text>
             </Pressable>
-            {beta?.start && (
-              <Pressable onPress={() => setFingers(true)} style={[styles.dashed, { backgroundColor: colors.gold, borderStyle: "solid", borderColor: colors.gold }]}>
-                <Text style={[styles.dashedText, { color: colors.ink }]}>✋ Chwazi</Text>
-              </Pressable>
-            )}
-          </View>
-          <Button label={t.log.nextStart} onPress={next} />
-        </>
-      )}
-
-      {step === "start" && teams && (
-        <>
-          <View style={styles.vs}>
-            {teams.map((team, i) => (
-              <View key={team.id} style={{ flexDirection: "row", alignItems: "center", flex: 1, gap: 8 }}>
-                {i > 0 && <Text style={styles.vsText}>VS</Text>}
-                <Text style={[styles.vsTeam, i > 0 && { textAlign: "right" }]}>{teamName(team)}</Text>
-              </View>
-            ))}
-          </View>
-
-          {beta?.start && (
-            <View style={{ gap: 8 }}>
-              <Kicker>{t.beta.start.whoStarts}</Kicker>
-              {(["chwazi", "none"] as const).map((o) => {
-                const on = o === startOpt;
-                const title = o === "chwazi" ? "Chwazi" : t.beta.start.noPref;
-                const desc = o === "chwazi" ? t.beta.start.optChwaziDesc : t.beta.start.noPrefDesc;
-                return (
-                  <Pressable key={o} onPress={() => setStartOpt(o)} style={[styles.option, on && { borderColor: colors.gold }]} accessibilityState={{ selected: on }}>
-                    <View style={[styles.radio, on && { borderColor: colors.gold }]}>{on && <View style={styles.radioDot} />}</View>
-                    <View style={{ flex: 1 }}>
-                      <Txt v="bodySemi">{title}</Txt>
-                      <Txt style={styles.small}>{desc}</Txt>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-
-          {matOk && (
-            <Pressable onPress={() => setUseMat((v) => !v)} style={styles.option} accessibilityState={{ checked: useMat }}>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Txt v="bodySemi">{t.mat.useMat}</Txt>
-                  <Text style={styles.betaPill}>{t.beta.pill}</Text>
-                </View>
-                <Txt style={styles.small}>{t.mat.useMatSub}</Txt>
-              </View>
-              <Toggle on={useMat} />
+            <Pressable onPress={() => setFingers(true)} style={[styles.dashed, { backgroundColor: colors.gold, borderStyle: "solid", borderColor: colors.gold }]}>
+              <Text style={[styles.dashedText, { color: colors.ink }]}>✋ Chwazi</Text>
             </Pressable>
-          )}
-
-          <Button label={playMat ? t.beta.start.startGame : beta?.start ? t.beta.start.startGame : t.log.nextResult} onPress={start} />
+          </View>
+          {matToggle}
+          <Button label={playMat ? t.beta.start.startGame : t.log.nextResult} onPress={next} />
         </>
       )}
 
       {step === "result" && teams && (
         <>
+          {/* Locked teams / presets skip the earlier steps: switch to the mat here. */}
+          {rawStep === "auto" && matToggle}
           <Kicker>{teams.length > 2 ? t.log.tapOrder : t.log.tapWinnerMama}</Kicker>
           {teams.map((team) => {
             const r = finalOrder.indexOf(team.id);
@@ -539,18 +516,7 @@ export function LogGame({
         />
       )}
       {fingers && (
-        <TeamFingers
-          players={pickedPlayers.map((p) => ({ id: p.id, name: name(p.id) }))}
-          onClose={() => setFingers(false)}
-          doneLabel={t.beta.start.useTeams}
-          onDone={(ids) => {
-            setTeams(pairIntoDuos(ids.map((id) => pickedPlayers.find((p) => p.id === id)!)));
-            setFingers(false);
-          }}
-        />
-      )}
-      {startOpen === "chwazi" && (
-        <FingerPicker onClose={() => setStartOpen(null)} doneLabel={t.beta.start.startGame} onDone={started} />
+        <TeamFingers count={pickedPlayers.length} onClose={() => setFingers(false)} doneLabel={t.beta.start.fingerTeamsSet} onDone={() => setFingers(false)} />
       )}
       {mama && <MamaShot key={mama.k} name={mama.name} team={mama.team} onDone={closeMama} />}
     </ScrollView>
@@ -558,11 +524,11 @@ export function LogGame({
 }
 
 const styles = StyleSheet.create({
+  option: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.deep },
   content: { padding: 20, gap: 14, paddingBottom: 40 },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   title: { fontSize: 22, letterSpacing: 1.6 },
-  chwazi: { height: 34, paddingHorizontal: 12, borderRadius: 999, justifyContent: "center", backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   stepLabel: { fontFamily: fonts.headBold, fontSize: 11, letterSpacing: 0.9, color: colors.muted, textTransform: "uppercase" },
   mats: { flexDirection: "row", gap: 4, padding: 4, borderRadius: radius.lg, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   matBtn: { flex: 1, height: 44, borderRadius: radius.sm, alignItems: "center", justifyContent: "center" },
@@ -576,13 +542,6 @@ const styles = StyleSheet.create({
   swapChip: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, padding: 8, borderRadius: radius.md, backgroundColor: colors.raised, borderWidth: 2, borderColor: "transparent" },
   dashed: { flex: 1, height: 44, borderRadius: radius.md, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(243,241,234,0.25)", alignItems: "center", justifyContent: "center" },
   dashedText: { fontFamily: fonts.headBold, fontSize: 14, letterSpacing: 1, color: colors.soft, textTransform: "uppercase" },
-  vs: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 16, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },
-  vsText: { fontFamily: fonts.display, fontSize: 18, color: colors.muted },
-  vsTeam: { flex: 1, fontFamily: fonts.headBold, fontSize: 17, color: colors.cream },
-  option: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 16, backgroundColor: colors.deep, borderWidth: 2, borderColor: "transparent" },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: "#6e6e6a", alignItems: "center", justifyContent: "center" },
-  radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.gold },
-  betaPill: { fontFamily: fonts.headBold, fontSize: 10, letterSpacing: 0.8, color: colors.ink, backgroundColor: colors.gold, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, overflow: "hidden" },
   resultTeam: { borderRadius: 16, backgroundColor: colors.deep, borderWidth: 2, borderColor: colors.line, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 4 },
   resultHead: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8 },
   teamName: { fontFamily: fonts.headBold, fontSize: 19, color: colors.cream },

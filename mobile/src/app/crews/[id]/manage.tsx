@@ -2,7 +2,8 @@
  * Manage crew — Route: /crews/[id]/manage (owner only)
  *
  * The website's "Manage crew" in the app: invite code (share or replace),
- * rename, game & house rules, members (remove) and delete the crew.
+ * rename, game & house rules, leaderboard / end-of-year settings (as on the
+ * website), members (remove) and delete the crew.
  *
  * Data: GET/PATCH/DELETE /api/v1/crews/{id}, POST …/invite-code,
  *       DELETE …/members/{userId}
@@ -20,6 +21,7 @@ import { useQuery } from "@/lib/useQuery";
 import { Avatar, Button, Card, CenterState, ErrorState, Kicker, Txt } from "@/components/ui";
 import { Header, LinkRow } from "@/components/Header";
 import { CrewRulesCard } from "@/components/crews/CrewRulesCard";
+import { CrewBoardCard } from "@/components/crews/CrewBoardCard";
 import { colors, fonts, radius } from "@/theme";
 
 export default function ManageScreen() {
@@ -129,6 +131,18 @@ export default function ManageScreen() {
                 invalidate();
                 await refreshMe().catch(() => {});
               }
+              return ok;
+            }}
+          />
+
+          <CrewBoardCard
+            initial={crew.board}
+            onSave={async (board) => {
+              const ok = await api(`/crews/${id}`, { method: "PATCH", body: { board } }).then(
+                () => true,
+                () => false,
+              );
+              if (ok) invalidate();
               return ok;
             }}
           />

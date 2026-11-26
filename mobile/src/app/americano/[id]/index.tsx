@@ -7,7 +7,7 @@
  * table) and Rounds (every result). Once finished: champion, awards, final
  * table, share and "again with these players". Refreshes every 15 s.
  *
- * Data: GET /api/v1/rotations/{id}, POST …/finish
+ * Data: GET /api/v1/rotations/{id}, POST …/finish, DELETE /api/v1/rotations/{id}
  */
 import { useState } from "react";
 import { Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
@@ -33,7 +33,7 @@ export default function RotationScreen() {
 
   if (q.error && !q.data) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <CenterState />;
-  const { rotation: v, canManage } = q.data;
+  const { rotation: v, canManage, canDelete } = q.data;
   const userId = me?.user.id ?? "";
   const live = v.status !== "completed";
   const champ = v.standings.find((x) => x.games > 0);
@@ -48,6 +48,21 @@ export default function RotationScreen() {
           await api(`/rotations/${v.id}/finish`, { method: "POST" }).catch(() => null);
           invalidate();
           void q.reload();
+        },
+      },
+    ]);
+  }
+
+  function remove() {
+    Alert.alert(R.delete, R.deleteConfirm, [
+      { text: t.game.cancel, style: "cancel" },
+      {
+        text: R.delete,
+        style: "destructive",
+        onPress: async () => {
+          await api(`/rotations/${v.id}`, { method: "DELETE" });
+          invalidate();
+          router.back();
         },
       },
     ]);
@@ -100,6 +115,11 @@ export default function RotationScreen() {
           </>
         )}
         {tab === "rounds" && <RoundsTab v={v} R={R} name={q.name} finishSlot={finishSlot} />}
+        {canDelete && (
+          <Pressable onPress={remove} style={styles.finish}>
+            <Text style={styles.finishText}>{R.delete}</Text>
+          </Pressable>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

@@ -8,7 +8,8 @@
  *
  * Data: GET /api/v1/tournaments/{id}
  */
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { api } from "@/api/client";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import type { Tournament, TournamentEntrant, TournamentMatch } from "@/api/types";
@@ -81,8 +82,8 @@ export default function TournamentScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useT();
   const T = t.tour;
-  const { version } = useCrew();
-  const q = useQuery<{ tournament: Tournament }>(`/tournaments/${id}`, version);
+  const { version, invalidate } = useCrew();
+  const q = useQuery<{ tournament: Tournament; canDelete?: boolean }>(`/tournaments/${id}`, version);
 
   if (q.error && !q.data) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <CenterState />;
@@ -97,6 +98,20 @@ export default function TournamentScreen() {
   ];
   const upNext = all.find((x) => x.m.entrantA && x.m.entrantB && !x.m.gameId);
   const duos = new Set(all.flatMap((x) => [x.m.entrantA?.id, x.m.entrantB?.id]).filter(Boolean)).size;
+  function confirmDelete() {
+    Alert.alert(T.delete, T.deleteConfirm, [
+      { text: t.game.cancel, style: "cancel" },
+      {
+        text: T.delete,
+        style: "destructive",
+        onPress: async () => {
+          await api(`/tournaments/${tr.id}`, { method: "DELETE" });
+          invalidate();
+          router.back();
+        },
+      },
+    ]);
+  }
   const play = (m: TournamentMatch) => router.push({ pathname: "/tournaments/[id]/match/[matchId]", params: { id: tr.id, matchId: m.id } });
 
   return (
@@ -180,6 +195,11 @@ export default function TournamentScreen() {
             )}
           </>
         )}
+        {q.data.canDelete && (
+          <Pressable onPress={confirmDelete} style={styles.deleteBtn}>
+            <Text style={styles.deleteText}>{T.delete}</Text>
+          </Pressable>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -188,6 +208,8 @@ export default function TournamentScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { padding: 20, gap: 14, paddingBottom: 40 },
+  deleteBtn: { alignSelf: "center", height: 40, paddingHorizontal: 16, marginTop: 8, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,138,124,0.45)", justifyContent: "center" },
+  deleteText: { fontFamily: fonts.headBold, fontSize: 14, letterSpacing: 1.1, color: colors.redPale },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   badge: {
     fontFamily: fonts.display,

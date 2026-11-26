@@ -8,6 +8,16 @@ import { db } from "@/lib/db";
 import { gameTeams, groups, users } from "@/lib/db/schema";
 import { isAdminEmail } from "@/lib/admin";
 
+/** Crew admin: the crew owner, or an app admin. May delete the crew's
+ * tournaments (brackets and Americano / Mexicano) with all their games. */
+export async function isCrewAdmin(groupId: string, userId: string) {
+  const [crew, me] = await Promise.all([
+    db.query.groups.findFirst({ where: eq(groups.id, groupId), columns: { createdBy: true } }),
+    db.query.users.findFirst({ where: eq(users.id, userId), columns: { email: true } }),
+  ]);
+  return crew?.createdBy === userId || isAdminEmail(me?.email);
+}
+
 /** Who may delete a game: whoever logged it, the crew owner, or an app admin. */
 export async function canDeleteGame(game: { createdBy: string; groupId: string | null }, userId: string) {
   if (game.createdBy === userId) return true;

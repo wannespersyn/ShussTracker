@@ -6,19 +6,23 @@
  * that a logged game matches the planned duos.
  *
  * Exports: createRotationAs, playRotationGameAs, finishRotationAs,
- *          updateRotationAs, requireRotationMember, PlayRotationGameInput
+ *          updateRotationAs, deleteRotationAs, requireRotationMember,
+ *          PlayRotationGameInput
  * Data: Neon via Drizzle (lib/db/rotations.ts), games via createGameRecord.
  * Notes: callers handle redirects; crew caches are invalidated here.
  */
 import { after } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { games, groupMembers, groups } from "@/lib/db/schema";
+import { games, groupMembers, groups, rotationGames, rotations } from "@/lib/db/schema";
 import { ForbiddenError, requireGroupMember } from "@/lib/db/authz";
 import { createGameRecord, type GameTeamInput, type ShotInput } from "@/lib/db/games";
 import { createRotation, finishRotation, getRotation, getRotationGame, recordRotationGame, updateRotation, type RotationUpdate } from "@/lib/db/rotations";
-import { hasBeta } from "@/lib/db/beta";
 import { invalidateCrew } from "@/lib/cache-tags";
+import { runAtomic } from "@/lib/db/batch";
+import { isCrewAdmin } from "@/lib/db/game-permissions";
+import { requireCrewPro } from "@/lib/db/pro";
+import { gamePhotoUrls, removeGamePhotos } from "@/lib/services/games";
 import { notifyGameLogged } from "@/lib/notify";
 import type { MatGameLog } from "@/lib/mat";
 import type { RotationMode } from "@/lib/rotation";
@@ -49,6 +53,7 @@ export async function createRotationAs(
   input: { groupId: string; name: string; mode: RotationMode; playerIds: string[]; mats: number; rounds: number },
 ): Promise<string> {
   await requireGroupMember(userId, input.groupId);
+  await requireCrewPro(input.groupId, "tournaments");
   // Only crew members (guests included) can be in the line-up.
   const allowed = await crewMemberIds(input.groupId);
   if (!input.playerIds.every((id) => allowed.has(id))) throw new Error("Everyone has to be in the crew");
@@ -81,7 +86,7 @@ export async function playRotationGameAs(userId: string, input: PlayRotationGame
   const ok = input.teams.length === 2 && input.teams.some((t) => sameSet(t.playerIds, a)) && input.teams.some((t) => sameSet(t.playerIds, b));
   if (!ok) throw new Error("Teams don't match this game");
 
-  const mat = input.mat && (await hasBeta(userId, "mat")) ? input.mat : undefined;
+  const mat = input.mat;
   const { gameId } = await createGameRecord({
     groupId: rotation.groupId,
     createdBy: userId,
@@ -100,6 +105,26 @@ export async function playRotationGameAs(userId: string, input: PlayRotationGame
   }
   invalidateCrew(rotation.groupId);
   return { rotationId: rotation.id, gameId: linked ? gameId : null };
+}
+
+/** Deletes an Americano / Mexicano with every game played in it, so Elo and
+ * stats are recalculated without them. Crew owner or app admin only. */
+export async function deleteRotationAs(userId: string, rotationId: string): Promise<{ groupId: string; deletedGames: number }> {
+  const rotation = await db.query.rotations.findFirst({ where: eq(rotations.id, rotationId), columns: { id: true, groupId: true } });
+  if (!rotation) throw new Error("Tournament not found");
+  if (!(await isCrewAdmin(rotation.groupId, userId))) throw new ForbiddenError("Only the crew owner can delete a tournament");
+
+  const slots = await db.query.rotationGames.findMany({ where: eq(rotationGames.rotationId, rotationId), columns: { gameId: true } });
+  const gameIds = slots.map((g) => g.gameId).filter((id): id is string => !!id);
+  const photos = await gamePhotoUrls(gameIds);
+
+  await runAtomic((x) => [
+    x.delete(rotations).where(eq(rotations.id, rotationId)),
+    ...(gameIds.length ? [x.delete(games).where(inArray(games.id, gameIds))] : []),
+  ]);
+  await removeGamePhotos(photos);
+  // Callers invalidate the crew cache (updateTag only works in server actions).
+  return { groupId: rotation.groupId, deletedGames: gameIds.length };
 }
 
 /** Only whoever started it or the crew owner can end it early. */

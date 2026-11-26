@@ -4,17 +4,20 @@
  * Game rules shared by the web server actions and the /api/v1 handlers:
  * who may see a game, deleting a game, and storing a mat photo.
  *
- * Exports: requireGameAccess, deleteGameAs, storeGamePhoto, MAX_PHOTO_BYTES
+ * Exports: requireGameAccess, deleteGameAs, storeGamePhoto, removeGamePhotos,
+ *          gamePhotoUrls, MAX_PHOTO_BYTES
  * Data: Neon via Drizzle, photos in Vercel Blob (needs BLOB_READ_WRITE_TOKEN).
  * Notes: callers handle cache invalidation and redirects themselves.
  */
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { games, tournamentMatches } from "@/lib/db/schema";
 import { ForbiddenError, requireGroupMember } from "@/lib/db/authz";
 import { canDeleteGame } from "@/lib/db/game-permissions";
 import { BLOB_ACCESS } from "@/lib/photo";
 import { getT } from "@/lib/i18n/server";
+import { format } from "@/lib/i18n";
+import { crewIsPro } from "@/lib/db/pro";
 import { ApiError } from "@/lib/api/http";
 
 export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
@@ -58,12 +61,29 @@ export async function deleteGameAs(gameId: string, userId: string): Promise<{ gr
   return { groupId: game.groupId };
 }
 
+/** Removes the mat photos of games that were just deleted (best effort). */
+export async function removeGamePhotos(photoUrls: (string | null)[]) {
+  const urls = photoUrls.filter((u): u is string => !!u);
+  if (urls.length === 0 || !process.env.BLOB_READ_WRITE_TOKEN) return;
+  const { del } = await import("@vercel/blob");
+  await del(urls).catch(() => {});
+}
+
+/** The photo urls of these games, read before deleting them. */
+export async function gamePhotoUrls(gameIds: string[]) {
+  if (gameIds.length === 0) return [];
+  const rows = await db.select({ photoUrl: games.photoUrl }).from(games).where(inArray(games.id, gameIds));
+  return rows.map((r) => r.photoUrl);
+}
+
 /** Validates and stores a (client-side downscaled) mat photo and links it
  * to the game. Returns a translated error message instead of throwing for
  * problems with the file itself. */
 export async function storeGamePhoto(gameId: string, userId: string, file: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
-  await requireGameAccess(gameId, userId);
-  const { errors: e } = await getT();
+  const game = await requireGameAccess(gameId, userId);
+  const t = await getT();
+  const { errors: e } = t;
+  if (!(await crewIsPro(game.groupId))) return { ok: false, error: format(t.pro.lockedSub, { feature: t.pro.featPhotos }) };
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: e.noPhoto };
   if (!file.type.startsWith("image/")) return { ok: false, error: e.notImage };
   if (file.size > MAX_PHOTO_BYTES) return { ok: false, error: e.tooLarge };

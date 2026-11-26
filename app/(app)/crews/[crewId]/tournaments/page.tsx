@@ -13,6 +13,7 @@ import { getCrewEvents } from "@/lib/db/crew-events";
 import { getLocale, getT } from "@/lib/i18n/server";
 import { Kicker, Screen } from "@/components/v2";
 import { CrewEventRow, NewEventButtons } from "@/components/crews/CrewEvents";
+import { crewIsPro } from "@/lib/db/pro";
 
 export default async function CrewTournamentsPage({ params }: Readonly<{ params: Promise<{ crewId: string }> }>) {
   const { crewId } = await params;
@@ -45,7 +46,7 @@ export default async function CrewTournamentsPage({ params }: Readonly<{ params:
           <span className="font-body text-xs text-muted truncate">{crew.name}</span>
         </span>
       </header>
-      <NewEventButtons crewId={crewId} ev={t.ev} />
+      <NewEventButtons crewId={crewId} ev={t.ev} pro={await crewIsPro(crewId)} />
       {events.length === 0 && <p className="font-body text-sm text-muted">{t.ev.none}</p>}
       {live.length > 0 && (
         <section aria-label={t.ev.running} className="flex flex-col gap-2">

@@ -5,7 +5,7 @@
  * styles, cards, buttons, chips, form dots, avatars, a crew switcher and
  * the shared loading / error / empty states.
  *
- * Exports: Txt, Kicker, Card, Button, Chip, MoveChip, FormDots, Avatar,
+ * Exports: Txt, Kicker, Card, Button, Chip, MoveChip, FormDots, FormStrip, Avatar,
  *          StatTile, Segmented, Toggle, CenterState, ErrorState
  */
 import type { ReactNode } from "react";
@@ -105,11 +105,12 @@ export function Toggle({ on, tone = "gold" }: { on: boolean; tone?: "gold" | "re
   );
 }
 
+/** Last results as dots: green for a win, grey for a loss (as on the web). */
 export function FormDots({ form, size = 7 }: { form: ("W" | "L")[]; size?: number }) {
   return (
     <View style={{ flexDirection: "row", gap: 3 }}>
       {form.map((r, i) => (
-        <View key={i} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: r === "W" ? colors.gold : colors.chip }} />
+        <View key={i} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: r === "W" ? colors.mint : "#4a5150" }} />
       ))}
     </View>
   );
@@ -203,3 +204,31 @@ const styles = StyleSheet.create({
   knob: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.muted },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
 });
+
+/** Last results as W/L tiles (Home), like the website's FormStrip: empty
+ * slots first; with `hot`, only the trailing streak wins light up. */
+export function FormStrip({ form, slots = 10, hot = 0 }: { form: ("W" | "L")[]; slots?: number; hot?: number }) {
+  const padded: ("W" | "L" | null)[] = [...Array<null>(Math.max(0, slots - form.length)).fill(null), ...form.slice(-slots)];
+  return (
+    <View style={{ flexDirection: "row", gap: 4 }} accessibilityRole="image" accessibilityLabel={`Last ${form.length}: ${form.join(" ")}`}>
+      {padded.map((r, i) => {
+        const dim = r === "W" && hot > 0 && i < slots - hot;
+        return (
+          <View
+            key={i}
+            style={{
+              flex: 1,
+              height: 30,
+              borderRadius: 6,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: r === "W" ? (dim ? "#5a3a2a" : colors.gold) : r === "L" ? colors.chip : "rgba(42,48,51,0.4)",
+            }}
+          >
+            <Text style={{ fontFamily: fonts.display, fontSize: 14, color: r === "W" ? (dim ? colors.cream : colors.ink) : colors.muted }}>{r ?? ""}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}

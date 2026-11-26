@@ -5,23 +5,30 @@
  * (leaderboard, duos, sessions, Elo per game), its guests, tournaments, the
  * crew's events (brackets + Americano/Mexicano) and live beta cameras.
  * The invite code is only included for the owner. Members only.
+ * Also the leaderboard settings (`board`: default sort, minimum games for
+ * win rate, Christmas on/off) and, from 1 Dec to 6 Jan when the crew keeps
+ * Christmas on, the running `season` with its own insights (`seasonInsights`,
+ * Elo restarting at 1000).
  *
  * PATCH  → owner: `{ name }` renames the crew; `{ rules }` sets the game,
- *          theme and house rules (lib/rules.ts; invalid values fall back).
+ *          theme and house rules (lib/rules.ts; invalid values fall back);
+ *          `{ board }` sets the leaderboard settings (lib/board.ts).
  * DELETE → owner: deletes the crew (games stay on record, crew-less).
  */
 import { api, badRequest, notFound, readJson } from "@/lib/api/http";
 import { requireApiUser } from "@/lib/api/session";
 import { requireGroupMember, requireGroupOwner } from "@/lib/db/authz";
-import { deleteCrew, renameCrew, setCrewRules } from "@/lib/db/crews";
+import { deleteCrew, renameCrew, setCrewBoard, setCrewRules } from "@/lib/db/crews";
 import { parseRuleset } from "@/lib/rules";
 import { expireCrew } from "@/lib/cache-tags";
-import { getCrew, getCrewInsights } from "@/lib/db/crew-insights";
+import { getCrew, getCrewInsights, getCrewSeasonInsights } from "@/lib/db/crew-insights";
 import { getCrewGuests } from "@/lib/db/guests";
 import { getGroupTournaments } from "@/lib/db/tournaments";
 import { getCrewEvents } from "@/lib/db/crew-events";
 import { getLiveCameras } from "@/lib/db/camera";
-import { isPro } from "@/lib/plan";
+import { gameRulesChosen, parseBoardSettings } from "@/lib/board";
+import { daysLeft, xmasSeasonAt } from "@/lib/season";
+import { crewIsPro } from "@/lib/db/pro";
 
 type Ctx = { params: Promise<{ crewId: string }> };
 
@@ -40,6 +47,10 @@ export const GET = api<Ctx>(async (req, { params }) => {
     getLiveCameras(crewId),
   ]);
   const isOwner = crew.createdBy === userId;
+  const board = parseBoardSettings(crew.rules);
+  const season = board.xmas ? xmasSeasonAt() : null;
+  const pro = await crewIsPro(crewId);
+  const seasonInsights = season && pro ? await getCrewSeasonInsights(crewId, season) : null;
   return {
     crew: {
       id: crew.id,
@@ -47,13 +58,18 @@ export const GET = api<Ctx>(async (req, { params }) => {
       createdBy: crew.createdBy,
       isOwner,
       plan: crew.plan,
-      isPro: isPro(crew),
+      isPro: pro,
+      proUntil: crew.proUntil,
+      proSource: crew.proSource,
       inviteCode: isOwner ? crew.inviteCode : undefined,
       rules: parseRuleset(crew.rules),
       /** False until the owner picked a game / house rules (kickstart checklist). */
-      rulesSet: crew.rules !== null,
+      rulesSet: gameRulesChosen(crew.rules),
+      board,
     },
     insights,
+    season: season ? { key: season.key, start: season.start, end: season.end, daysLeft: daysLeft(season) } : null,
+    seasonInsights,
     guests,
     tournaments,
     events,
@@ -73,6 +89,10 @@ export const PATCH = api<Ctx>(async (req, { params }) => {
   if (body.rules !== undefined) {
     if (body.rules === null || typeof body.rules !== "object") throw badRequest('"rules" must be an object');
     await setCrewRules(crewId, body.rules);
+  }
+  if (body.board !== undefined) {
+    if (body.board === null || typeof body.board !== "object") throw badRequest('"board" must be an object');
+    await setCrewBoard(crewId, body.board);
   }
   expireCrew(crewId);
 });

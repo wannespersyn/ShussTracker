@@ -42,6 +42,9 @@ export const users = pgTable("user", {
   betaOptIn: boolean("beta_opt_in").notNull().default(false),
   betaJoinedAt: timestamp("beta_joined_at"),
   betaDisabled: text("beta_disabled").array().notNull().default(sql`'{}'::text[]`),
+  // The camera logger is trusted test data: only players an app admin
+  // granted it to can use it (Admin › Camera). Admins always can.
+  cameraAccess: boolean("camera_access").notNull().default(false),
 });
 
 export const accounts = pgTable(
@@ -126,6 +129,12 @@ export const groups = pgTable("group", {
   // Game, theme and house rules (lib/rules.ts). null = Leberschuss defaults;
   // always read through parseRuleset.
   rules: jsonb("rules"),
+  // Where Pro comes from: "founding" (free until proUntil), "stripe" (web),
+  // "revenuecat" (App Store / Google Play) or "gift" (set by an admin).
+  proSource: text("pro_source"),
+  // Stripe customer + subscription of the crew's web subscription (lib/billing).
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeSubscriptionId: text("stripe_subscription_id"),
 });
 
 export const groupMembers = pgTable(

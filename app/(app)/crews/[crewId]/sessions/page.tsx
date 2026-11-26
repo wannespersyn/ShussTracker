@@ -1,3 +1,10 @@
+/**
+ * Crew sessions — Route: /crews/[crewId]/sessions?night=
+ *
+ * One night of a crew: MVP, awards, Elo movers, per-player lines and a share
+ * button. A calendar button opens the month grid with every night the crew
+ * played, so any night is one tap away.
+ */
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSession, requireGroupMember } from "@/lib/db/authz";
@@ -8,6 +15,7 @@ import { firstName } from "@/lib/insights";
 import { cn } from "@/lib/cn";
 import { ShareButton } from "@/components/game/ShareButton";
 import { Avatar, Kicker, Panel, Screen, TextTabs } from "@/components/v2";
+import { SessionCalendar } from "@/components/crews/SessionCalendar";
 
 export default async function SessionsPage({
   params,
@@ -26,7 +34,6 @@ export default async function SessionsPage({
   const [insights, t, locale] = await Promise.all([getCrewInsights(crewId), getT(), getLocale()]);
   const lang = locale === "nl" ? "nl-BE" : "en-GB";
   const longFmt = new Intl.DateTimeFormat(lang, { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
-  const shortFmt = new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   const asDate = (n: string) => new Date(`${n}T12:00:00Z`);
 
   const s = insights.sessions.find((x) => x.night === night) ?? insights.sessions[0];
@@ -74,6 +81,22 @@ export default async function SessionsPage({
         </span>
         <ShareButton label={t.sessions.share} copiedLabel={t.game.copied} title={`${group.name} · ${dayTitle}`} />
       </header>
+
+      <SessionCalendar
+        crewId={crewId}
+        nights={insights.sessions.map((x) => ({ night: x.night, games: x.games }))}
+        selected={s.night}
+        lang={lang}
+        labels={{
+          open: t.sessions.calendar,
+          count: t.sessions.calendarCount,
+          prev: t.sessions.calendarPrev,
+          next: t.sessions.calendarNext,
+          played: t.sessions.calendarPlayed,
+          picked: t.sessions.calendarPicked,
+          games: t.sessions.calendarGames,
+        }}
+      />
 
       {s.mvp && (
         <section className="rounded-[20px] bg-amber text-ink px-4.5 py-4 flex items-center gap-3.5">
@@ -148,26 +171,6 @@ export default async function SessionsPage({
         ))}
       </section>
 
-      {insights.sessions.length > 1 && (
-        <section className="flex flex-col gap-2">
-          <Kicker>{t.sessions.others}</Kicker>
-          <div className="flex flex-wrap gap-2">
-            {insights.sessions.slice(0, 14).map((x) => (
-              <Link
-                key={x.night}
-                href={`/crews/${crewId}/sessions?night=${x.night}`}
-                aria-current={x.night === s.night ? "page" : undefined}
-                className={cn(
-                  "h-9 px-3 rounded-pill flex items-center font-body text-[13px] whitespace-nowrap",
-                  x.night === s.night ? "bg-amber text-ink font-bold" : "bg-surface-panel border border-line text-soft font-semibold",
-                )}
-              >
-                {shortFmt.format(asDate(x.night))} · {x.games}
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
     </Screen>
   );
 }

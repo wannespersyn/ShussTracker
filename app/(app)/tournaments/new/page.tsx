@@ -1,3 +1,9 @@
+/**
+ * New tournament — Route: /tournaments/new?crewId=
+ *
+ * Bracket / round-robin setup for a crew (Crew Pro). Free crews see the
+ * Crew Pro lock instead.
+ */
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
@@ -5,6 +11,8 @@ import { groupMembers } from "@/lib/db/schema";
 import { requireSession, requireGroupMember } from "@/lib/db/authz";
 import { TournamentSetup } from "@/components/tournaments/TournamentSetup";
 import { getT } from "@/lib/i18n/server";
+import { crewIsPro } from "@/lib/db/pro";
+import { ProGateScreen } from "@/components/pro/ProLock";
 
 export default async function NewTournamentPage({
   searchParams,
@@ -18,6 +26,8 @@ export default async function NewTournamentPage({
   } catch {
     notFound();
   }
+
+  if (!(await crewIsPro(crewId))) return <ProGateScreen t={await getT()} crewId={crewId} feature="tournaments" backHref={`/crews/${crewId}`} />;
 
   const members = await db.query.groupMembers.findMany({
     where: eq(groupMembers.groupId, crewId),

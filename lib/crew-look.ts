@@ -13,7 +13,7 @@ import { getRememberedCrewId } from "@/lib/active-crew";
 import { getCrewLook, type CrewLook } from "@/lib/db/crew-insights";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const DEFAULT_LOOK: CrewLook = { theme: "leberschuss", centerZone: "mama" };
+const DEFAULT_LOOK: CrewLook = { theme: "leberschuss", centerZone: "mama", xmas: true };
 
 export const getActiveLook = cache(async (): Promise<CrewLook> => {
   const crewId = await getRememberedCrewId();
