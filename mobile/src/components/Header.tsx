@@ -11,16 +11,28 @@ import { useT } from "@/lib/i18n";
 import { Txt } from "@/components/ui";
 import { colors, fonts, radius } from "@/theme";
 
-export function Header({ title, close, right }: { title?: string; close?: boolean; right?: ReactNode }) {
+/** `sub`: a line under the title; the title then sits left, as on the crew-settings screens. */
+export function Header({ title, sub, close, right }: { title?: string; sub?: string; close?: boolean; right?: ReactNode }) {
   const { t } = useT();
   return (
     <View style={styles.header}>
       <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel={close ? t.common.close : t.common.back} style={styles.round}>
         <Txt style={{ fontSize: close ? 16 : 20 }}>{close ? "✕" : "‹"}</Txt>
       </Pressable>
-      <Txt style={styles.title} numberOfLines={1}>
-        {title ?? ""}
-      </Txt>
+      {sub ? (
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Txt style={[styles.title, { textAlign: "left" }]} numberOfLines={1}>
+            {title ?? ""}
+          </Txt>
+          <Txt style={styles.sub} numberOfLines={1}>
+            {sub}
+          </Txt>
+        </View>
+      ) : (
+        <Txt style={styles.title} numberOfLines={1}>
+          {title ?? ""}
+        </Txt>
+      )}
       <View style={{ minWidth: 40, alignItems: "flex-end" }}>{right}</View>
     </View>
   );
@@ -42,6 +54,7 @@ export function LinkRow({ label, sub, onPress, danger }: { label: string; sub?: 
 
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, height: 56 },
+  sub: { fontSize: 13, color: colors.muted },
   round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.panel },
   title: { flex: 1, textAlign: "center", fontFamily: fonts.headBold, fontSize: 20, letterSpacing: 1, textTransform: "uppercase", color: colors.cream },
   row: {

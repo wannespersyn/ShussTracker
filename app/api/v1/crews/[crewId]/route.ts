@@ -4,20 +4,27 @@
  * Everything the crew screens need in one call: the crew, the full insights
  * (leaderboard, duos, sessions, Elo per game), its guests, tournaments, the
  * crew's events (brackets + Americano/Mexicano) and live beta cameras.
- * The invite code is only included for the owner. Members only.
+ * The invite code is included for every member (anyone can invite). Members only.
  * Also the leaderboard settings (`board`: default sort, minimum games for
  * win rate, Christmas on/off) and, from 1 Dec to 6 Jan when the crew keeps
  * Christmas on, the running `season` with its own insights (`seasonInsights`,
  * Elo restarting at 1000).
  *
- * PATCH  → owner: `{ name }` renames the crew; `{ rules }` sets the game,
+ * `crew.role` is the viewer's role ("owner" | "admin" | "member", see
+ * lib/db/crew-roles.ts); `isAdmin` is true for the owner and admins,
+ * `admins` counts them. `members` counts players incl. guests (for the
+ * "crew is full" sheet on free crews).
+ *
+ * PATCH  → admins: `{ name }` renames the crew; `{ rules }` sets the game,
  *          theme and house rules (lib/rules.ts; invalid values fall back);
  *          `{ board }` sets the leaderboard settings (lib/board.ts).
- * DELETE → owner: deletes the crew (games stay on record, crew-less).
+ * DELETE → only the last admin: deletes the crew (games stay on record,
+ *          crew-less). 409 `not_last_admin` while other admins remain.
  */
-import { api, badRequest, notFound, readJson } from "@/lib/api/http";
+import { ApiError, api, badRequest, notFound, readJson } from "@/lib/api/http";
 import { requireApiUser } from "@/lib/api/session";
-import { requireGroupMember, requireGroupOwner } from "@/lib/db/authz";
+import { requireGroupAdmin, requireGroupMember } from "@/lib/db/authz";
+import { crewAdminIds, getCrewRole, isAdminRole } from "@/lib/db/crew-roles";
 import { deleteCrew, renameCrew, setCrewBoard, setCrewRules } from "@/lib/db/crews";
 import { parseRuleset } from "@/lib/rules";
 import { expireCrew } from "@/lib/cache-tags";
@@ -28,7 +35,7 @@ import { getCrewEvents } from "@/lib/db/crew-events";
 import { getLiveCameras } from "@/lib/db/camera";
 import { gameRulesChosen, parseBoardSettings } from "@/lib/board";
 import { daysLeft, xmasSeasonAt } from "@/lib/season";
-import { crewIsPro } from "@/lib/db/pro";
+import { crewIsPro, crewMemberCount } from "@/lib/db/pro";
 
 type Ctx = { params: Promise<{ crewId: string }> };
 
@@ -39,17 +46,19 @@ export const GET = api<Ctx>(async (req, { params }) => {
   const crew = await getCrew(crewId);
   if (!crew) throw notFound();
 
-  const [insights, guests, tournaments, events, cameras] = await Promise.all([
+  const [insights, guests, tournaments, events, cameras, role, admins] = await Promise.all([
     getCrewInsights(crewId),
     getCrewGuests(crewId),
     getGroupTournaments(crewId),
     getCrewEvents(crewId, { limit: 12 }),
     getLiveCameras(crewId),
+    getCrewRole(crewId, userId),
+    crewAdminIds(crewId),
   ]);
   const isOwner = crew.createdBy === userId;
   const board = parseBoardSettings(crew.rules);
   const season = board.xmas ? xmasSeasonAt() : null;
-  const pro = await crewIsPro(crewId);
+  const [pro, members] = await Promise.all([crewIsPro(crewId), crewMemberCount(crewId)]);
   const seasonInsights = season && pro ? await getCrewSeasonInsights(crewId, season) : null;
   return {
     crew: {
@@ -57,11 +66,16 @@ export const GET = api<Ctx>(async (req, { params }) => {
       name: crew.name,
       createdBy: crew.createdBy,
       isOwner,
+      role,
+      isAdmin: isAdminRole(role),
+      admins: admins.length,
       plan: crew.plan,
       isPro: pro,
+      /** Members incl. guests; free crews stop at FREE_MAX_PLAYERS (locked sheet). */
+      members,
       proUntil: crew.proUntil,
       proSource: crew.proSource,
-      inviteCode: isOwner ? crew.inviteCode : undefined,
+      inviteCode: crew.inviteCode,
       rules: parseRuleset(crew.rules),
       /** False until the owner picked a game / house rules (kickstart checklist). */
       rulesSet: gameRulesChosen(crew.rules),
@@ -80,7 +94,7 @@ export const GET = api<Ctx>(async (req, { params }) => {
 export const PATCH = api<Ctx>(async (req, { params }) => {
   const userId = await requireApiUser(req);
   const { crewId } = await params;
-  await requireGroupOwner(userId, crewId);
+  await requireGroupAdmin(userId, crewId);
   const body = await readJson(req);
   if (body.name !== undefined) {
     if (typeof body.name !== "string" || !body.name.trim()) throw badRequest('"name" must be a non-empty string');
@@ -100,7 +114,9 @@ export const PATCH = api<Ctx>(async (req, { params }) => {
 export const DELETE = api<Ctx>(async (req, { params }) => {
   const userId = await requireApiUser(req);
   const { crewId } = await params;
-  await requireGroupOwner(userId, crewId);
+  await requireGroupAdmin(userId, crewId);
+  const admins = await crewAdminIds(crewId);
+  if (admins.some((id) => id !== userId)) throw new ApiError(409, "not_last_admin", "Only the last admin can delete the crew");
   await deleteCrew(crewId);
   expireCrew(crewId);
 });

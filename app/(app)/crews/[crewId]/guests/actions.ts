@@ -3,7 +3,7 @@
 import { invalidateCrew } from "@/lib/cache-tags";
 
 import { revalidatePath } from "next/cache";
-import { requireUserId, requireGroupMember, requireGroupOwner } from "@/lib/db/authz";
+import { requireUserId, requireGroupMember, requireGroupAdmin } from "@/lib/db/authz";
 import { addGuestPlayer, removeGuestPlayer } from "@/lib/db/guests";
 
 export async function addGuestAction(groupId: string, formData: FormData) {
@@ -39,7 +39,7 @@ export async function createGuestAction(
 
 export async function removeGuestAction(groupId: string, guestId: string) {
   const userId = await requireUserId();
-  await requireGroupOwner(userId, groupId);
+  await requireGroupAdmin(userId, groupId);
 
   await removeGuestPlayer(groupId, guestId);
   invalidateCrew(groupId);

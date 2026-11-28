@@ -67,6 +67,6 @@ const styles = StyleSheet.create({
   body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.soft },
   card: { gap: 6, padding: 16, borderRadius: 18, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },
   reason: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, backgroundColor: colors.deep, borderWidth: 2, borderColor: "transparent" },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: "#6e6e6a", alignItems: "center", justifyContent: "center" },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.muted, alignItems: "center", justifyContent: "center" },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.gold },
 });

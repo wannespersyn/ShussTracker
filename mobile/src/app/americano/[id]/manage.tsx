@@ -19,7 +19,7 @@ import { format, useT } from "@/lib/i18n";
 import { useRotation } from "@/lib/useRotation";
 import { Button, CenterState, ErrorState, Toggle, Txt } from "@/components/ui";
 import { Header } from "@/components/Header";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, creamA } from "@/theme";
 
 const first = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   stepBtn: { width: 44, height: 40, borderRadius: 10, backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
   stepText: { fontFamily: fonts.bodyBold, fontSize: 18, color: colors.cream },
   list: { borderRadius: radius.lg, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: "rgba(243,241,234,0.05)" },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: creamA(0.05) },
   arrow: { width: 38, height: 34, borderRadius: 8, backgroundColor: colors.raised, alignItems: "center", justifyContent: "center" },
   chip: { height: 38, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.lineStrong, justifyContent: "center" },
   chipText: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.soft },

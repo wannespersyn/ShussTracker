@@ -15,7 +15,7 @@ import { matsNow, rotationProgress } from "@/lib/rotation-view";
 import { useRotation } from "@/lib/useRotation";
 import { CenterState, ErrorState } from "@/components/ui";
 import { RoundProgress } from "@/components/rotation/RotationScreens";
-import { colors, fonts, goldA } from "@/theme";
+import { colors, fonts, goldA, creamA } from "@/theme";
 
 export default function RotationTv() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -118,6 +118,6 @@ const styles = StyleSheet.create({
   box: { gap: 6, paddingHorizontal: 20, paddingVertical: 16, borderRadius: 18, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },
   kicker: { fontFamily: fonts.headBold, fontSize: 15, letterSpacing: 2.2, color: colors.muted, textTransform: "uppercase" },
   table: { borderRadius: 24, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingVertical: 9, borderTopWidth: 1, borderTopColor: "rgba(243,241,234,0.06)" },
+  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingVertical: 9, borderTopWidth: 1, borderTopColor: creamA(0.06) },
   rank: { fontFamily: fonts.headBold, fontSize: 24, color: colors.muted },
 });

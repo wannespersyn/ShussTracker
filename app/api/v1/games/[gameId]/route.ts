@@ -5,20 +5,25 @@
  *          mama/shot/defense counts, kruip and Elo change, the crew,
  *          comments, reaction tallies, photo, whether the viewer may delete
  *          it or toggle kruip, and (celebrations beta) what to celebrate.
+ * PATCH  → `{ ranks, mamas?, kruip? }` edits the result (lib/services/
+ *          edit-game.ts): logger, crew owner or admin; not tournament or
+ *          Americano games. GET says `canEdit`, `onMat`, `rounds` and who
+ *          logged it (`loggedBy`).
  * DELETE → deletes the game (logger, crew owner or admin; not tournament
  *          games) and refreshes the crew's stats.
  */
-import { eq } from "drizzle-orm";
-import { ApiError, api, notFound } from "@/lib/api/http";
+import { count, eq } from "drizzle-orm";
+import { ApiError, api, badRequest, notFound, readJson } from "@/lib/api/http";
 import { requireApiUser } from "@/lib/api/session";
 import { db } from "@/lib/db";
-import { games, rotationGames, tournamentMatches } from "@/lib/db/schema";
+import { gameRounds, games, rotationGames, tournamentMatches, users } from "@/lib/db/schema";
 import { getGameActivity } from "@/lib/db/activity";
 import { getCrew, getCrewInsights } from "@/lib/db/crew-insights";
 import { canDeleteGame, canEditKruip } from "@/lib/db/game-permissions";
 import { hasBeta } from "@/lib/db/beta";
 import { getCelebration } from "@/lib/db/celebrate";
 import { deleteGameAs, GameNotFoundError, requireGameAccess } from "@/lib/services/games";
+import { editGameAs, type EditGameInput } from "@/lib/services/edit-game";
 import { expireCrew } from "@/lib/cache-tags";
 import { photoSrc } from "@/lib/photo";
 
@@ -53,7 +58,11 @@ export const GET = api<Ctx>(async (req, { params }) => {
     db.query.rotationGames.findFirst({ where: eq(rotationGames.gameId, gameId), columns: { rotationId: true } }),
     hasBeta(userId, "celebrations"),
   ]);
-  const celebration = celebrate ? await getCelebration(gameId, userId) : [];
+  const [celebration, logger, rounds] = await Promise.all([
+    celebrate ? getCelebration(gameId, userId) : [],
+    db.query.users.findFirst({ where: eq(users.id, base.createdBy), columns: { name: true } }),
+    db.select({ n: count() }).from(gameRounds).where(eq(gameRounds.gameId, gameId)),
+  ]);
   if (!game) throw notFound();
   const elo = insights?.gameElo[gameId] ?? {};
 
@@ -69,6 +78,10 @@ export const GET = api<Ctx>(async (req, { params }) => {
       rotationId: rotationSlot?.rotationId ?? null,
       canDelete: canDelete && !match,
       canEditKruip: mayKruip,
+      canEdit: canDelete && !match && !rotationSlot,
+      onMat: game.matA1Corner !== null,
+      rounds: rounds[0]?.n ?? 0,
+      loggedBy: logger?.name ?? null,
       teams: [...game.teams]
         .sort((a, b) => (a.finalRank ?? 99) - (b.finalRank ?? 99))
         .map((t) => ({
@@ -100,6 +113,21 @@ export const DELETE = api<Ctx>(async (req, { params }) => {
   await access(gameId, userId);
   try {
     const { groupId } = await deleteGameAs(gameId, userId);
+    expireCrew(groupId);
+  } catch (e) {
+    if ((e as Error).name === "ForbiddenError") throw new ApiError(403, "forbidden", (e as Error).message);
+    throw e;
+  }
+});
+
+export const PATCH = api<Ctx>(async (req, { params }) => {
+  const userId = await requireApiUser(req);
+  const { gameId } = await params;
+  await access(gameId, userId);
+  const body = await readJson(req);
+  if (body.ranks === null || typeof body.ranks !== "object") throw badRequest('Send { "ranks": { gameTeamId: place } }');
+  try {
+    const { groupId } = await editGameAs(gameId, userId, body as unknown as EditGameInput);
     expireCrew(groupId);
   } catch (e) {
     if ((e as Error).name === "ForbiddenError") throw new ApiError(403, "forbidden", (e as Error).message);

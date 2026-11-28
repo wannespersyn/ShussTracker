@@ -3,14 +3,15 @@
  *
  * The signed-in user as the app sees them: profile basics, their crews and
  * their beta switches (Settings › Beta), and whether an admin gave them
- * the camera (`cameraAccess`, invite-only).
+ * the camera (`cameraAccess`, invite-only), and how they sign in
+ * (`provider`: "google" | "apple" | null, shown in Edit profile).
  * Returned by GET /api/v1/me and by both sign-in endpoints.
  *
  * Exports: getMe
  */
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { accounts, users } from "@/lib/db/schema";
 import { getUserCrews } from "@/lib/db/crew-insights";
 import { isAdminEmail } from "@/lib/admin";
 import { ApiError } from "@/lib/api/http";
@@ -18,7 +19,12 @@ import { getBetaState } from "@/lib/db/beta";
 import { BETA_FEATURES, betaEnabled, newBetaCount } from "@/lib/beta";
 
 export async function getMe(userId: string) {
-  const [user, crews, beta] = await Promise.all([db.query.users.findFirst({ where: eq(users.id, userId) }), getUserCrews(userId), getBetaState(userId)]);
+  const [user, crews, beta, login] = await Promise.all([
+    db.query.users.findFirst({ where: eq(users.id, userId) }),
+    getUserCrews(userId),
+    getBetaState(userId),
+    db.query.accounts.findFirst({ where: eq(accounts.userId, userId), columns: { provider: true } }),
+  ]);
   if (!user) throw new ApiError(401, "unauthorized", "Not signed in");
   return {
     user: {
@@ -28,8 +34,9 @@ export async function getMe(userId: string) {
       image: user.image,
       isAdmin: isAdminEmail(user.email),
       cameraAccess: user.cameraAccess || isAdminEmail(user.email),
+      provider: login?.provider ?? null,
     },
-    crews: crews.map((c) => ({ ...c, isOwner: c.createdBy === userId })),
+    crews: crews.map((c) => ({ ...c, isOwner: c.createdBy === userId, isAdmin: c.createdBy === userId || c.role === "admin" })),
     beta: {
       optIn: beta.optIn,
       newCount: newBetaCount(beta),

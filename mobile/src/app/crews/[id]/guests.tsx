@@ -107,7 +107,7 @@ export default function GuestsScreen() {
                   <Txt style={styles.pillText}>{t.crew.sendClaim}</Txt>
                 </Pressable>
               )}
-              {crew.isOwner && (
+              {crew.isAdmin && (
                 <Pressable onPress={() => remove(g)} hitSlop={8}>
                   <Txt style={{ color: colors.red, fontFamily: fonts.headBold }}>✕</Txt>
                 </Pressable>

@@ -110,6 +110,9 @@ export const fieldHitEnum = pgEnum("field_hit", [
 ]);
 
 export const crewPlanEnum = pgEnum("crew_plan", ["free", "founding", "pro"]);
+// Crew role per member. The owner (group.createdBy) is always an admin;
+// admins manage the crew (settings, members, guests). See lib/db/crew-roles.ts.
+export const crewRoleEnum = pgEnum("crew_role", ["admin", "member"]);
 
 export const groups = pgTable("group", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -147,6 +150,7 @@ export const groupMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     joinedAt: timestamp("joined_at").notNull().defaultNow(),
+    role: crewRoleEnum("role").notNull().default("member"),
   },
   (t) => [primaryKey({ columns: [t.groupId, t.userId] })],
 );
@@ -546,6 +550,10 @@ export const feedback = pgTable("feedback", {
   // quick thumbs down/up.
   feature: text("feature"),
   rating: integer("rating"),
+  // App feedback form (canvas rij 7): an optional screenshot (Vercel Blob
+  // URL) and, when the sender ticks "Add app info", version · device · OS.
+  screenshotUrl: text("screenshot_url"),
+  appInfo: text("app_info"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

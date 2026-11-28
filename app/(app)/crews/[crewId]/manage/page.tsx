@@ -11,7 +11,7 @@ import { notFound } from "next/navigation";
 import QRCode from "qrcode";
 import { db } from "@/lib/db";
 import { groups, groupMembers } from "@/lib/db/schema";
-import { requireSession, requireGroupOwner } from "@/lib/db/authz";
+import { requireSession, requireGroupAdmin } from "@/lib/db/authz";
 import { getCrewInsights } from "@/lib/db/crew-insights";
 import { getCrewGuests } from "@/lib/db/guests";
 import { getLocale, getT } from "@/lib/i18n/server";
@@ -34,7 +34,7 @@ export default async function ManageCrewPage({ params }: Readonly<{ params: Prom
   const userId = session.user.id;
 
   try {
-    await requireGroupOwner(userId, crewId);
+    await requireGroupAdmin(userId, crewId);
   } catch {
     notFound();
   }

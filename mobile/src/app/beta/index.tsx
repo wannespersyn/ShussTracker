@@ -17,7 +17,7 @@ import { format, useT } from "@/lib/i18n";
 import { BETA_FEATURES, BETA_ICON, useBetaActions } from "@/lib/beta";
 import { Kicker, Toggle } from "@/components/ui";
 import { Header } from "@/components/Header";
-import { colors, fonts } from "@/theme";
+import { colors, fonts, withAlpha } from "@/theme";
 
 export default function BetaScreen() {
   const { t } = useT();
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
   welcomeTitle: { fontFamily: fonts.display, fontSize: 46, lineHeight: 46, color: colors.ink, textTransform: "uppercase", marginTop: 8 },
   ink: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: colors.ink },
   stepNo: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.ink, alignItems: "center", justifyContent: "center" },
-  note: { fontFamily: fonts.body, fontSize: 13, lineHeight: 19, color: colors.ink, backgroundColor: "rgba(17,17,17,0.08)", borderRadius: 16, padding: 14, marginTop: 8, overflow: "hidden" },
+  note: { fontFamily: fonts.body, fontSize: 13, lineHeight: 19, color: colors.ink, backgroundColor: withAlpha(colors.onFill, 0.08), borderRadius: 16, padding: 14, marginTop: 8, overflow: "hidden" },
   join: { height: 56, borderRadius: 999, backgroundColor: colors.ink, alignItems: "center", justifyContent: "center", marginTop: 8 },
-  joinText: { fontFamily: fonts.bodyBold, fontSize: 17, color: "#fff" },
+  joinText: { fontFamily: fonts.bodyBold, fontSize: 17, color: colors.gold },
 });

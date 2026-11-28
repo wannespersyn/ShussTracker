@@ -20,7 +20,7 @@ import { useQuery } from "@/lib/useQuery";
 import { fullRotationRounds, gamesPerRound, type RotationMode } from "@shared/rotation";
 import { Button, CenterState, ErrorState, Txt } from "@/components/ui";
 import { Header } from "@/components/Header";
-import { colors, fonts, radius, goldA } from "@/theme";
+import { colors, fonts, radius, goldA, creamA } from "@/theme";
 
 const MINUTES_PER_GAME = 10;
 const first = (n: string) => n.trim().split(/\s+/)[0] ?? n;
@@ -209,5 +209,5 @@ const styles = StyleSheet.create({
   stepBtn: { width: 44, height: 40, borderRadius: 10, backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
   stepText: { fontFamily: fonts.bodyBold, fontSize: 20, color: colors.cream },
   big: { fontFamily: fonts.display, fontSize: 30, color: colors.cream },
-  overview: { gap: 10, padding: 16, borderRadius: radius.lg, backgroundColor: colors.deep, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(243,241,234,0.18)" },
+  overview: { gap: 10, padding: 16, borderRadius: radius.lg, backgroundColor: colors.deep, borderWidth: 1, borderStyle: "dashed", borderColor: creamA(0.18) },
 });

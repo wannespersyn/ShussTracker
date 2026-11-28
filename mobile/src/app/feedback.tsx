@@ -1,119 +1,151 @@
 /**
  * Feedback — Route: /feedback
  *
- * "Help build Shussapp": send a bug, idea or anything else, and vote on the
- * ideas board (most-voted first, with each idea's status).
+ * Design: canvas rij 7 "Feedback (formulier)". A simple form straight to
+ * the Shussapp team: Idea / Bug / Other, the message, an optional
+ * screenshot and "Add app info" (version · device · OS, on by default).
+ * After sending: "Thanks!" with Done. The old ideas board is gone from
+ * the app (the web keeps its own).
  *
- * Data: GET/POST /api/v1/feedback, POST /api/v1/feedback/{id}/vote
+ * Data: POST /api/v1/feedback (JSON, or multipart with a screenshot)
  */
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, ApiError } from "@/api/client";
-import type { Idea } from "@/api/types";
+import { router } from "expo-router";
+import * as Device from "expo-device";
+import * as ImagePicker from "expo-image-picker";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import Svg, { Path } from "react-native-svg";
+import { api, ApiError, upload } from "@/api/client";
 import { useCrew } from "@/lib/crew";
-import { useT } from "@/lib/i18n";
-import { useQuery } from "@/lib/useQuery";
-import { Button, Card, Kicker, Segmented, Txt } from "@/components/ui";
+import { format, useT } from "@/lib/i18n";
+import { Button, Txt } from "@/components/ui";
 import { Header } from "@/components/Header";
-import { colors, fonts, radius } from "@/theme";
+import { APP_VERSION } from "@/lib/version";
+import { colors, fonts } from "@/theme";
 
-type Kind = "bug" | "idea" | "other";
+type Kind = "idea" | "bug" | "other";
+const MAX_SIDE = 1600;
+
+function appInfo() {
+  const device = Device.modelName ?? (Platform.OS === "ios" ? "iPhone" : "Android");
+  const os = `${Platform.OS === "ios" ? "iOS" : "Android"} ${Device.osVersion ?? Platform.Version}`;
+  return `Version ${APP_VERSION} · ${device} · ${os}`;
+}
 
 export default function FeedbackScreen() {
   const { t } = useT();
-  const F = t.feedback;
+  const S = t.s7;
   const { crew } = useCrew();
-  const q = useQuery<{ ideas: Idea[] }>("/feedback");
-  const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [kind, setKind] = useState<Kind>("idea");
   const [text, setText] = useState("");
+  const [shot, setShot] = useState<string | null>(null);
+  const [withInfo, setWithInfo] = useState(true);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const list = ideas ?? q.data?.ideas ?? [];
+  const info = appInfo();
+  const prompts: Record<Kind, [string, string]> = { idea: [S.fbIdeaQ, S.fbIdeaPh], bug: [S.fbBugQ, S.fbBugPh], other: [S.fbOtherQ, S.fbOtherPh] };
 
-  const status: Record<Idea["status"], string> = {
-    new: F.statusNew,
-    under_review: F.statusReview,
-    planned: F.statusPlanned,
-    in_progress: F.statusProgress,
-    done: F.statusProgress,
-    declined: F.statusNew,
-  };
+  async function pickShot() {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
+    const asset = res.canceled ? null : res.assets[0];
+    if (!asset) return;
+    const ctx = ImageManipulator.manipulate(asset.uri);
+    if (Math.max(asset.width, asset.height) > MAX_SIDE) ctx.resize(asset.width >= asset.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
+    const saved = await (await ctx.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress: 0.82 });
+    setShot(saved.uri);
+  }
 
   async function send() {
     setBusy(true);
-    setError(null);
     try {
-      await api("/feedback", { method: "POST", body: { type: kind, text: text.trim(), groupId: crew?.id } });
-      setText("");
+      const fields: Record<string, string> = { type: kind, text: text.trim() };
+      if (crew) fields.groupId = crew.id;
+      if (withInfo) fields.appInfo = info;
+      if (shot) {
+        const form = new FormData();
+        Object.entries(fields).forEach(([k, v]) => form.append(k, v));
+        form.append("screenshot", { uri: shot, name: "screenshot.jpg", type: "image/jpeg" } as unknown as Blob);
+        await upload("/feedback", form);
+      } else {
+        await api("/feedback", { method: "POST", body: fields });
+      }
       setSent(true);
-      if (kind === "idea") setIdeas((await api<{ ideas: Idea[] }>("/feedback")).ideas);
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 0 ? t.app.offline : (e as Error).message);
+      Alert.alert(e instanceof ApiError ? (e.status === 0 ? t.app.offline : e.message) : t.errors.uploadFailed);
     } finally {
       setBusy(false);
     }
   }
 
-  async function vote(id: string) {
-    const res = await api<{ ideas: Idea[] }>(`/feedback/${id}/vote`, { method: "POST" }).catch(() => null);
-    if (res) setIdeas(res.ideas);
+  if (sent) {
+    return (
+      <SafeAreaView style={[styles.screen, styles.sent]}>
+        <View style={styles.check}>
+          <Svg width={34} height={34} viewBox="0 0 24 24" fill="none" stroke={colors.gold} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="m5 12 5 5 9-10" />
+          </Svg>
+        </View>
+        <Txt style={styles.h1}>{S.fbThanksTitle}</Txt>
+        <Txt style={styles.thanks}>{S.fbThanks}</Txt>
+        <View style={{ alignSelf: "stretch", marginTop: 14 }}>
+          <Button label={S.fbDone} onPress={() => router.back()} />
+        </View>
+      </SafeAreaView>
+    );
   }
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
-      <Header title={F.title} />
+      <Header title={S.fbTitle} />
+      <Txt style={styles.sub}>{S.fbSub}</Txt>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Segmented
-            value={kind}
-            onChange={(k) => {
-              setKind(k);
-              setSent(false);
-            }}
-            options={[
-              { id: "bug", label: F.bug },
-              { id: "idea", label: F.idea },
-              { id: "other", label: F.other },
-            ]}
-          />
-          <Kicker>{kind === "bug" ? F.bugPrompt : kind === "idea" ? F.ideaPrompt : F.otherPrompt}</Kicker>
-          <TextInput
-            value={text}
-            onChangeText={(v) => {
-              setText(v);
-              setSent(false);
-            }}
-            placeholder={kind === "bug" ? F.bugPlaceholder : kind === "idea" ? F.ideaPlaceholder : F.otherPlaceholder}
-            placeholderTextColor={colors.dim}
-            multiline
-            maxLength={1000}
-            style={styles.input}
-          />
-          {sent && <Txt style={{ color: colors.mint }}>{F.thanks}</Txt>}
-          {error && <Txt style={{ color: colors.redPale }}>{error}</Txt>}
-          <Button label={F.send} disabled={text.trim().length < 3} loading={busy} onPress={send} />
-
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: 12 }}>
-            <Kicker>{F.mostWanted}</Kicker>
-            <Txt style={{ color: colors.muted, fontSize: 12 }}>{F.topBuilt}</Txt>
-          </View>
-          {list.length === 0 && <Txt style={{ color: colors.muted }}>{F.noIdeas}</Txt>}
-          {list.map((idea) => (
-            <Card key={idea.id} style={styles.idea}>
-              <Pressable onPress={() => vote(idea.id)} style={[styles.vote, idea.votedByMe && styles.voteOn]} accessibilityLabel={F.upvote}>
-                <Text style={[styles.voteArrow, idea.votedByMe && { color: colors.ink }]}>▲</Text>
-                <Text style={[styles.voteCount, idea.votedByMe && { color: colors.ink }]}>{idea.votes}</Text>
+          <View style={styles.seg}>
+            {(["idea", "bug", "other"] as const).map((k) => (
+              <Pressable key={k} onPress={() => setKind(k)} accessibilityRole="button" accessibilityState={{ selected: kind === k }} style={[styles.segBtn, kind === k && styles.segOn]}>
+                <Txt style={[styles.segText, { color: kind === k ? colors.ink : colors.soft }]}>{k === "idea" ? S.fbIdea : k === "bug" ? S.fbBug : S.fbOther}</Txt>
               </Pressable>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Txt>{idea.text}</Txt>
-                <Txt style={styles.status}>{status[idea.status].toUpperCase()}</Txt>
-              </View>
-            </Card>
-          ))}
+            ))}
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Txt style={styles.label}>{prompts[kind][0]}</Txt>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              placeholder={prompts[kind][1]}
+              placeholderTextColor={colors.dim}
+              multiline
+              maxLength={1000}
+              textAlignVertical="top"
+              style={styles.textarea}
+            />
+          </View>
+
+          <Pressable onPress={() => void pickShot()} style={({ pressed }) => [styles.shot, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+            {shot ? <Image source={{ uri: shot }} style={styles.thumb} /> : (
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.soft} strokeWidth={2} strokeLinecap="round">
+                <Path d="M12 5v14M5 12h14" />
+              </Svg>
+            )}
+            <Txt style={styles.shotText}>{shot ? S.fbScreenshotChange : S.fbScreenshot}</Txt>
+          </Pressable>
+
+          <Pressable onPress={() => setWithInfo((v) => !v)} accessibilityRole="switch" accessibilityState={{ checked: withInfo }} style={styles.infoRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Txt style={styles.infoTitle}>{S.fbAppInfo}</Txt>
+              <Txt style={styles.infoSub}>{format(S.fbAppInfoSub, { info })}</Txt>
+            </View>
+            <View style={[styles.track, { backgroundColor: withInfo ? colors.fill : colors.chip, alignItems: withInfo ? "flex-end" : "flex-start" }]}>
+              <View style={[styles.knob, { backgroundColor: withInfo ? colors.onFill : colors.muted }]} />
+            </View>
+          </Pressable>
         </ScrollView>
+        <View style={styles.footer}>
+          <Button label={S.fbSend} disabled={text.trim().length < 3} loading={busy} onPress={() => void send()} />
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -121,32 +153,25 @@ export default function FeedbackScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { padding: 20, gap: 10, paddingBottom: 40 },
-  input: {
-    minHeight: 110,
-    borderRadius: radius.md,
-    backgroundColor: colors.panel,
-    borderWidth: 1,
-    borderColor: colors.line,
-    padding: 12,
-    color: colors.cream,
-    fontFamily: fonts.body,
-    fontSize: 15,
-    textAlignVertical: "top",
-  },
-  idea: { flexDirection: "row", gap: 12, alignItems: "center" },
-  vote: {
-    width: 46,
-    height: 52,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.raised,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  voteOn: { backgroundColor: colors.gold, borderColor: colors.gold },
-  voteArrow: { fontSize: 12, color: colors.muted },
-  voteCount: { fontFamily: fonts.display, fontSize: 18, color: colors.cream },
-  status: { fontFamily: fonts.headBold, fontSize: 11, letterSpacing: 1, color: colors.gold },
+  sub: { fontSize: 13, color: colors.muted, paddingHorizontal: 20, marginTop: -4 },
+  content: { paddingHorizontal: 16, paddingTop: 12, gap: 14 },
+  seg: { padding: 4, borderRadius: 14, backgroundColor: colors.chip, flexDirection: "row", gap: 4 },
+  segBtn: { flex: 1, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  segOn: { backgroundColor: colors.gold },
+  segText: { fontFamily: fonts.bodySemi, fontSize: 14 },
+  label: { fontFamily: fonts.bodyBold, fontSize: 12, letterSpacing: 0.96, textTransform: "uppercase", color: colors.muted },
+  textarea: { height: 190, borderRadius: 14, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.raised, color: colors.cream, padding: 14, fontSize: 16, lineHeight: 23, fontFamily: fonts.body },
+  shot: { height: 56, borderRadius: 14, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.lineStrong, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  shotText: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.soft },
+  thumb: { width: 32, height: 32, borderRadius: 6 },
+  infoRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 4, paddingHorizontal: 2 },
+  infoTitle: { fontFamily: fonts.bodySemi, fontSize: 15 },
+  infoSub: { fontSize: 13, color: colors.muted },
+  track: { width: 50, height: 30, borderRadius: 15, padding: 3, justifyContent: "center" },
+  knob: { width: 24, height: 24, borderRadius: 12 },
+  footer: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 8 },
+  sent: { alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 12 },
+  check: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.tint, alignItems: "center", justifyContent: "center" },
+  h1: { fontFamily: fonts.display, fontSize: 30, letterSpacing: 0.6, textTransform: "uppercase", color: colors.cream },
+  thanks: { fontSize: 16, lineHeight: 23, color: colors.soft, textAlign: "center" },
 });

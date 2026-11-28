@@ -1,184 +1,215 @@
-import Link from "next/link";
+/**
+ * Landing page — Route: /
+ *
+ * Public website. Design: canvas rij 9 "Landing page (web)" (from lg) and
+ * "Landing page – gsm" (below lg). Signed-in users go straight to the app.
+ * The phone and TV mockups are screenshots of the design's demo artboards
+ * (public/landing, dark + light).
+ */
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { auth } from "@/lib/auth";
 import { getT } from "@/lib/i18n/server";
-import { LangSwitch } from "@/components/LangSwitch";
-import { cn } from "@/lib/cn";
+import { PRO_PRICE } from "@/lib/legal";
+import { PhoneFrame, SiteFooter, SiteLogo, SiteNav, StoreButtons, ThemedShot } from "@/components/site/SiteChrome";
 
 export async function generateMetadata() {
   const t = await getT();
-  return { title: `Shussapp — ${t.landing.kicker.toLowerCase()}`, description: t.landing.lead };
+  return { title: "Shussapp", description: t.site.lead };
 }
 
-/** Public website. Signed-in users go straight to the app. */
+const H2 = "font-heading font-extrabold uppercase leading-none!";
+
+function Icon({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <span className="w-12 h-12 rounded-[14px] bg-gold/10 text-gold flex items-center justify-center">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {children}
+      </svg>
+    </span>
+  );
+}
+
+function Check() {
+  return (
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m5 12 5 5 9-10" />
+    </svg>
+  );
+}
+
 export default async function LandingPage() {
   const session = await auth();
   if (session?.user?.id) redirect("/home");
   const t = await getT();
-  const L = t.landing;
+  const s = t.site;
 
   const features: { title: string; body: string; icon: ReactNode }[] = [
-    { title: L.f1, body: L.f1d, icon: <path d="M12 5v14M5 12h14" /> },
+    { title: s.f1, body: s.f1d, icon: <path d="M13 2 4 14h7l-1 8 9-12h-7z" /> },
+    { title: s.f2, body: s.f2d, icon: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /> },
     {
-      title: L.f2,
-      body: L.f2d,
+      title: s.f3,
+      body: s.f3d,
       icon: (
         <>
-          <circle cx="8" cy="9" r="3.5" />
-          <circle cx="16" cy="9" r="3.5" />
-          <path d="M2 20c0-3 2.7-5 6-5 1.5 0 2.9.4 4 1.2 1.1-.8 2.5-1.2 4-1.2 3.3 0 6 2 6 5" />
+          <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+          <path d="M17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3" />
         </>
       ),
     },
-    { title: L.f3, body: L.f3d, icon: <path d="M12 3c1 4 5 6 5 11a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 2 3 2 0-2-1-4 0-6z" /> },
-    { title: L.f4, body: L.f4d, icon: <path d="M4 5h16v11H9l-5 4z" /> },
+    { title: s.f4, body: s.f4d, icon: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9Z" /> },
+    {
+      title: s.f5,
+      body: s.f5d,
+      icon: (
+        <>
+          <circle cx="9" cy="8" r="3.5" />
+          <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+          <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6" />
+        </>
+      ),
+    },
+    {
+      title: s.f6,
+      body: s.f6d,
+      icon: (
+        <>
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M3 10h18M8 3v4M16 3v4" />
+        </>
+      ),
+    },
   ];
-  const plans = [
-    { name: L.free, price: "€0", per: L.forever, items: [L.p1a, L.p1b, L.p1c], hot: false },
-    { name: L.pro, price: "€0", per: L.beta, items: [L.p2a, L.p2b, L.p2c], hot: true },
-    { name: L.event, price: "—", per: L.soon, items: [L.p3a, L.p3b, L.p3c], hot: false },
+  const steps = [
+    [s.s1, s.s1d],
+    [s.s2, s.s2d],
+    [s.s3, s.s3d],
+  ];
+  const faq = [
+    [s.q1, s.a1],
+    [s.q2, s.a2],
+    [s.q3, s.a3],
+    [s.q4, s.a4],
   ];
 
   return (
-    <div className="min-h-screen bg-surface text-cream font-body">
-      <header className="max-w-[1200px] mx-auto px-6 py-5 flex flex-wrap items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-2.5 text-cream">
-          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-            <circle cx="15" cy="15" r="13" fill="none" stroke="var(--color-gold)" strokeWidth="2.5" strokeDasharray="3 2.2" />
-            <circle cx="15" cy="15" r="8" fill="var(--color-gold)" />
-          </svg>
-          <span className="font-heading font-extrabold text-2xl tracking-[0.06em]">SHUSSAPP</span>
-        </Link>
-        <nav aria-label="Site" className="flex flex-wrap items-center gap-6 font-semibold text-[15px]">
-          <a href="#features" className="text-soft hover:text-cream">
-            {L.features}
-          </a>
-          <a href="#pricing" className="text-soft hover:text-cream">
-            {L.pricing}
-          </a>
-          <Link href="/onboarding" className="text-soft hover:text-cream">
-            {L.login}
-          </Link>
-          <LangSwitch size="sm" />
-        </nav>
-      </header>
+    <div className="min-h-screen bg-surface text-cream font-body overflow-x-hidden">
+      <div className="max-w-[1440px] mx-auto">
+        <SiteNav s={s} home />
 
-      <section className="max-w-[1200px] mx-auto px-6 pt-12 pb-20 flex flex-wrap items-center gap-12">
-        <div className="flex-[999_1_480px] min-w-0 flex flex-col gap-6">
-          <span className="font-heading font-bold text-[15px] tracking-[0.18em] uppercase text-gold">{L.kicker}</span>
-          <h1 className="font-display font-extrabold text-[clamp(56px,8vw,112px)] leading-[0.9]! tracking-[0.005em] uppercase">{L.h1}</h1>
-          <p className="text-xl leading-[1.5]! text-soft max-w-[560px]">{L.lead}</p>
-          <div className="flex flex-wrap gap-3">
-            <Link href="/onboarding" className="h-14.5 px-5.5 rounded-[14px] bg-cream text-surface flex items-center gap-2.5 font-bold text-base">
-              {L.start}
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </Link>
-            <Link
-              href="/onboarding/join-crew"
-              className="h-14.5 px-5.5 rounded-[14px] bg-surface-panel border border-cream/18 text-cream flex items-center gap-2.5 font-bold text-base"
-            >
-              {L.code}
-            </Link>
+        {/* Hero */}
+        <section className="px-5 pt-9 pb-2.5 lg:px-18 lg:pt-20 lg:pb-10 flex flex-col xl:flex-row gap-10 xl:items-center">
+          <div className="flex-1 flex flex-col gap-4 lg:gap-5.5">
+            <span className="self-start h-7 lg:h-7.5 px-3 rounded-full bg-gold/10 text-gold text-[13px] font-bold inline-flex items-center">{s.tag}</span>
+            <h1 className="font-heading font-extrabold text-[56px] lg:text-[92px] leading-[0.92]! uppercase">
+              {s.h1a}
+              <br />
+              {s.h1b}
+              <br />
+              {s.h1c}
+            </h1>
+            <p className="text-[17px] lg:text-[21px] leading-normal! text-soft max-w-[560px]">{s.lead}</p>
+            <StoreButtons s={s} className="mt-1 lg:mt-1.5" />
+            <span className="text-[13px] lg:text-sm text-muted text-center lg:text-left">{s.priceNote}</span>
           </div>
-          <span className="text-sm text-muted">{L.proof}</span>
-        </div>
-        <div aria-hidden="true" className="flex-[1_1_300px] flex justify-center">
-          <div className="w-[300px] h-[600px] rounded-[44px] border-[10px] border-[#1d2224] bg-[#0b0d0c] px-4.5 py-6.5 flex flex-col gap-3 shadow-[0_30px_80px_rgba(0,0,0,0.5)]">
-            <div className="bg-[#15191a] rounded-[16px] p-3.5 flex justify-between items-end">
-              <span className="font-display font-extrabold text-[52px] leading-none text-[#ffb627]">#2</span>
-              <span className="font-display font-bold text-[28px] text-[#f3f1ea]">1284</span>
+          <div aria-hidden="true" className="relative flex-none self-center w-[390px] h-[520px] lg:w-[640px] lg:h-[700px] mt-2.5 lg:mt-0">
+            <svg viewBox="0 0 300 250" className="absolute left-0 top-0 w-[180px] h-[150px] lg:-left-10 lg:top-2.5 lg:w-[300px] lg:h-[250px]">
+              <path d="M10 240 C80 230 150 190 200 120" fill="none" stroke="var(--color-red)" strokeWidth="10" strokeLinecap="round" opacity="0.35" />
+            </svg>
+            <SiteLogo className="absolute w-[90px] h-[75px] left-[90px] top-[6px] lg:w-[150px] lg:h-[125px] lg:left-[110px] lg:top-[20px]" />
+            <div className="absolute left-[14px] top-[60px] -rotate-5 lg:left-[60px] lg:top-[70px] lg:-rotate-4">
+              <PhoneFrame className="w-[211px] h-[438px] lg:w-[297px] lg:h-[624px]">
+                <ThemedShot name="crew" w={390} h={844} alt="" />
+              </PhoneFrame>
             </div>
-            <div className="grid grid-cols-5 gap-1">
-              {[1, 1, 0, 1, 1].map((w, i) => (
-                <div key={i} className={cn("h-6.5 rounded-[5px]", w ? "bg-[#ffb627]" : "bg-[#2a3033]")} />
-              ))}
+            <div className="absolute left-[168px] top-[20px] rotate-4 lg:left-[330px] lg:rotate-3">
+              <PhoneFrame className="w-[211px] h-[438px] lg:w-[297px] lg:h-[624px]">
+                <ThemedShot name="home" w={390} h={844} alt="" />
+              </PhoneFrame>
             </div>
-            <div className="h-12 rounded-md bg-[#ffb627] text-[#111] flex items-center justify-center font-heading font-extrabold text-lg tracking-[0.06em]">
-              {t.log.title.toUpperCase()}
-            </div>
-            <div className="h-11 rounded-[10px] bg-[#15191a]" />
-            <div className="h-11 rounded-[10px] bg-[#15191a]" />
-            <div className="h-11 rounded-[10px] bg-[#15191a]" />
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="features" className="bg-[#121514] border-y border-cream/6">
-        <div className="max-w-[1200px] mx-auto px-6 py-20 flex flex-col gap-10">
-          <h2 className="font-display font-extrabold text-[clamp(40px,5vw,64px)] leading-[0.95]! uppercase">{L.featuresTitle}</h2>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
+        {/* Features */}
+        <section id="features" className="scroll-mt-4 px-5 py-7.5 lg:px-18 lg:py-17.5 flex flex-col gap-4.5 lg:gap-9">
+          <h2 className={`${H2} text-4xl lg:text-[56px]`}>{s.featuresTitle}</h2>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 lg:gap-4.5">
             {features.map((f) => (
-              <div key={f.title} className="bg-surface-deep border border-line rounded-[20px] p-6 flex flex-col gap-3">
-                <span className="w-12 h-12 rounded-[14px] bg-amber text-ink flex items-center justify-center">
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                    {f.icon}
-                  </svg>
-                </span>
-                <span className="font-heading font-bold text-[26px]">{f.title}</span>
-                <span className="text-base leading-[1.5]! text-soft">{f.body}</span>
+              <div key={f.title} className="flex flex-col gap-2.5 p-5 lg:p-6.5 rounded-[22px] bg-surface-raised border border-line">
+                <Icon>{f.icon}</Icon>
+                <h3 className="font-bold text-[19px] lg:text-[21px]">{f.title}</h3>
+                <p className="text-[15px] lg:text-base leading-normal! text-soft">{f.body}</p>
               </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="pricing" className="max-w-[1200px] mx-auto px-6 py-20 flex flex-col gap-10">
-        <div className="flex flex-col gap-3">
-          <h2 className="font-display font-extrabold text-[clamp(40px,5vw,64px)] leading-[0.95]! uppercase">{L.pricingTitle}</h2>
-          <p className="text-lg text-soft">{L.pricingSub}</p>
-        </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
-          {plans.map((p) => (
-            <div
-              key={p.name}
-              className={cn("rounded-[20px] p-6 flex flex-col gap-4", p.hot ? "bg-surface-raised border-2 border-gold" : "bg-surface-deep border border-line")}
-            >
-              <span className={cn("font-heading font-bold text-base tracking-[0.14em] uppercase", p.hot ? "text-gold" : "text-muted")}>{p.name}</span>
-              <span className="font-display font-extrabold text-[56px] leading-none">
-                {p.price}
-                <span className="text-xl font-semibold text-muted"> {p.per}</span>
-              </span>
-              <ul className="flex flex-col gap-2 text-base text-soft">
-                {p.items.map((it) => (
-                  <li key={it} className="flex gap-2">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--color-gold)" strokeWidth="2.6" className="shrink-0 mt-0.5" aria-hidden="true">
-                      <path d="M5 12l5 5L20 7" />
-                    </svg>
-                    {it}
-                  </li>
-                ))}
-              </ul>
+        {/* How it works */}
+        <section className="mx-5 lg:mx-18 p-6 lg:p-14 rounded-3xl lg:rounded-[30px] bg-surface-raised border border-line flex flex-col lg:flex-row gap-6 lg:gap-14">
+          {steps.map(([title, body], i) => (
+            <div key={title} className="flex-1 flex flex-col gap-1.5 lg:gap-2">
+              <span className="font-heading font-extrabold text-5xl lg:text-[64px] leading-none! text-gold">{i + 1}</span>
+              <h3 className="font-bold text-xl lg:text-[22px]">{title}</h3>
+              <p className="text-[15px] lg:text-base leading-normal! text-soft">{body}</p>
             </div>
           ))}
-        </div>
-      </section>
+        </section>
 
-      <section className="max-w-[1200px] mx-auto px-6 pb-20">
-        <div className="rounded-[28px] bg-amber text-ink px-8 py-12 flex flex-wrap items-center justify-between gap-6">
-          <span className="font-display font-extrabold text-[clamp(36px,5vw,60px)] leading-[0.95]! uppercase">{L.ideaTitle}</span>
-          <Link href="/feedback?type=idea" className="h-14 px-6.5 rounded-[14px] bg-[#111] text-[#f3f1ea] flex items-center font-bold text-base hover:text-[#f3f1ea]">
-            {L.idea}
-          </Link>
-        </div>
-      </section>
+        {/* Tournaments */}
+        <section id="tournaments" className="scroll-mt-4 px-5 pt-12.5 pb-5 lg:px-18 lg:pt-22.5 lg:pb-10 flex flex-col xl:flex-row gap-3.5 xl:gap-14 xl:items-center">
+          <div className="flex-1 flex flex-col gap-3.5 lg:gap-4.5">
+            <span className="text-xs font-bold tracking-[0.08em] uppercase text-gold">{s.tKicker}</span>
+            <h2 className={`${H2} text-4xl lg:text-[56px] lg:leading-[0.98]!`}>{s.tTitle}</h2>
+            <p className="text-base lg:text-lg leading-[1.55]! text-soft">{s.tBody}</p>
+          </div>
+          <div aria-hidden="true" className="flex-none w-full max-w-[350px] lg:max-w-[784px] xl:w-[784px] mt-1.5 lg:mt-4 xl:mt-0 rounded-xl lg:rounded-[18px] overflow-hidden border-[6px] lg:border-8 border-[#1b1e1d] lg:shadow-[0_30px_80px_rgba(0,0,0,0.45)]">
+            <ThemedShot name="tv" w={1280} h={720} alt="" />
+          </div>
+        </section>
 
-      <footer className="border-t border-line">
-        <div className="max-w-[1200px] mx-auto px-6 py-8 flex flex-wrap justify-between gap-4 text-sm text-muted">
-          <span>© 2026 Shussapp</span>
-          <span>{L.legal}</span>
-          <span className="flex gap-4">
-            <Link href="/privacy" className="text-soft">
-              {t.more.privacy}
-            </Link>
-            <Link href="/terms" className="text-soft">
-              {t.more.terms}
-            </Link>
-          </span>
-        </div>
-      </footer>
+        {/* Crew Pro + Free */}
+        <section id="pro" className="scroll-mt-4 px-5 py-10 lg:px-18 lg:py-17.5 flex flex-col lg:flex-row gap-3.5 lg:gap-10 lg:items-stretch">
+          <div className="flex-1 p-7 lg:p-10 rounded-3xl lg:rounded-[30px] bg-amber text-ink flex flex-col gap-3 lg:gap-4">
+            <span className="text-[13px] font-extrabold tracking-[0.12em] uppercase">{s.proKicker}</span>
+            <span className="font-heading font-extrabold text-5xl lg:text-[64px] leading-none!">{PRO_PRICE}</span>
+            <span className="text-base lg:text-[17px] font-semibold">{s.proPer}</span>
+            <ul className="flex flex-col gap-2 lg:gap-2.5 mt-1.5 lg:mt-2">
+              {[s.p1, s.p2, s.p3, s.p4, s.p5].map((p) => (
+                <li key={p} className="flex gap-2.5 items-center text-[15px] lg:text-base">
+                  <Check />
+                  {p}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex-1 p-7 lg:p-10 rounded-3xl lg:rounded-[30px] bg-surface-raised border border-line flex flex-col gap-3 lg:gap-3.5">
+            <span className="text-xs font-bold tracking-[0.08em] uppercase text-muted">{s.freeLabel}</span>
+            <span className="font-heading font-extrabold text-5xl lg:text-[64px] leading-none!">€0</span>
+            <span className="text-base lg:text-[17px] text-soft">{s.freeBody}</span>
+          </div>
+        </section>
+
+        {/* FAQ */}
+        <section id="faq" className="scroll-mt-4 px-5 pt-2.5 pb-10 lg:px-18 lg:pt-10 lg:pb-22.5 flex flex-col lg:flex-row gap-1.5 lg:gap-14">
+          <h2 className={`${H2} text-4xl lg:text-[56px] lg:flex-[0_0_380px] mb-3 lg:mb-0`}>{s.faqTitle}</h2>
+          <div className="flex-1">
+            {faq.map(([q, a]) => (
+              <div key={q} className="py-4.5 lg:py-5.5 border-t border-line flex flex-col gap-2">
+                <h3 className="font-bold text-[17px] lg:text-[19px]">{q}</h3>
+                <p className="text-[15px] lg:text-base leading-normal! text-soft">{a}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Closing call to action */}
+        <section id="download" className="scroll-mt-4 mx-5 mb-10 lg:mx-18 lg:mb-20 px-5.5 py-7 lg:p-16 rounded-3xl lg:rounded-[30px] bg-surface-raised border border-line flex flex-col lg:flex-row lg:items-center gap-4.5 lg:gap-10">
+          <h2 className={`${H2} flex-1 text-4xl lg:text-[56px]`}>{s.ctaTitle}</h2>
+          <StoreButtons s={s} />
+        </section>
+
+        <SiteFooter s={s} />
+      </div>
     </div>
   );
 }

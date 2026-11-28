@@ -14,7 +14,7 @@ import { groups, groupMembers, games } from "@/lib/db/schema";
 import { wilsonLowerBound } from "@/lib/ranking";
 import { computeEloRatings, ELO_BASE } from "@/lib/elo";
 import { generateCode } from "@/lib/codes";
-import { parseRuleset, type Ruleset } from "@/lib/rules";
+import { parseRuleset, type GameKind, type Ruleset } from "@/lib/rules";
 import { parseBoardSettings, type BoardSettings } from "@/lib/board";
 import { crewIsPro, crewMemberCount } from "@/lib/db/pro";
 import { FREE_MAX_PLAYERS } from "@/lib/plan";
@@ -42,7 +42,7 @@ export async function createCrewForUser(userId: string, name: string) {
 
   await runAtomic((executor) => [
     executor.insert(groups).values({ id: groupId, name, inviteCode, createdBy: userId }),
-    executor.insert(groupMembers).values({ groupId, userId }),
+    executor.insert(groupMembers).values({ groupId, userId, role: "admin" }),
   ]);
 
   return groupId;
@@ -73,6 +73,16 @@ export async function joinCrewByCode(
   }
 
   return { groupId: group.id };
+}
+
+/** What a crew code points to, before joining: name, game and size. Null
+ * for an unknown code. */
+export async function previewCrewByCode(rawCode: string): Promise<{ crewId: string; name: string; game: GameKind; members: number } | null> {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) return null;
+  const [group] = await db.select().from(groups).where(eq(groups.inviteCode, code)).limit(1);
+  if (!group) return null;
+  return { crewId: group.id, name: group.name, game: parseRuleset(group.rules).game, members: await crewMemberCount(group.id) };
 }
 
 export async function renameCrew(groupId: string, name: string) {

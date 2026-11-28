@@ -66,7 +66,7 @@ async function main() {
   });
 
   const memberIds = [meId, ...teammates.map((t) => t.id)];
-  await db.insert(groupMembers).values(memberIds.map((userId) => ({ groupId, userId })));
+  await db.insert(groupMembers).values(memberIds.map((userId) => ({ groupId, userId, role: userId === meId ? ("admin" as const) : ("member" as const) })));
 
   // Round-robin doubles: me + one teammate vs two other teammates, across several games.
   const gameCount = 12;

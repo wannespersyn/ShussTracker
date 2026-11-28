@@ -5,8 +5,9 @@
  * turn you tap where the thrower's cap landed (or drag it), tap other caps it
  * hit and where they ended up, then "Throw done"; the app follows the turn
  * order, extra throws from shooting boxes, jokers, ad fundum and the drinking
- * per round. The game ends when a team has emptied its pints and everything
- * goes to `onSave` as a MatGameLog.
+ * per round. Above the mat a score card per team: name, sips so far, mama
+ * count and whether its joker is still there. "End game" (flag) asks who
+ * won; the game stops and everything goes to `onSave` as a MatGameLog.
  *
  * Data: rules and geometry from the website's lib/mat.ts (@shared/mat).
  * Notes: no camera linking in the app; the help sheet is shown until
@@ -15,7 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Circle, G, Polygon, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, G, Path, Polygon, Rect, Text as SvgText } from "react-native-svg";
 import * as SecureStore from "expo-secure-store";
 import type { Ruleset } from "@shared/rules";
 import {
@@ -80,6 +81,7 @@ export function MatLogger({
 }) {
   const { t } = useT();
   const M = t.mat;
+  const E = t.matEnd;
   const solo = teams[0].players.length === 1;
   const [st, setSt] = useState<MatState>(() => newMatState(solo, "TR", rules));
   const [history, setHistory] = useState<MatState[]>([]);
@@ -327,23 +329,16 @@ export function MatLogger({
           {`${M.round} `}
           <Text style={{ color: colors.gold }}>{st.round}</Text>
         </Text>
-        <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end", gap: 6 }}>
-          {[0, 1].map((ti) => (
-            <View key={ti} style={styles.score}>
-              <View style={[styles.dot, { backgroundColor: TEAM_FILL[ti] }]} />
-              <Text style={styles.scoreN}>{totals[ti].sips}</Text>
-              {totals[ti].af > 0 && <Text style={styles.af}>{`${totals[ti].af}×M`}</Text>}
-              {jokersLeft(st, ti) > 0 && <Text style={{ fontSize: 11 }}>{`🃏${jokersLeft(st, ti) > 1 ? jokersLeft(st, ti) : ""}`}</Text>}
-            </View>
-          ))}
-        </View>
+        <View style={{ flex: 1 }} />
         {history.length > 0 && (
           <Round onPress={undo} label={M.undo}>
             ↺
           </Round>
         )}
-        <Round onPress={() => setDialog("pints")} label={M.pintsBtn} gold>
-          🍺
+        <Round onPress={() => setDialog("pints")} label={E.endGame} gold>
+          <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
+            <Path d="M5 21V4M5 4h11l-2 4 2 4H5" stroke={colors.cream} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
         </Round>
         <Round onPress={() => setDialog("setup")} label={M.lineup}>
           👥
@@ -351,6 +346,39 @@ export function MatLogger({
         <Round onPress={() => setDialog("help")} label={M.help}>
           ?
         </Round>
+      </View>
+
+      <View style={styles.scores}>
+        {[0, 1].map((ti) => {
+          const jokers = R.jokers > 0;
+          const left = jokersLeft(st, ti) > 0;
+          return (
+            <View key={ti} style={styles.scoreCard}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <View style={[styles.dot, { backgroundColor: TEAM_FILL[ti] }]} />
+                <Text numberOfLines={1} style={styles.scoreName}>
+                  {teamName(ti)}
+                </Text>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4 }}>
+                <Text style={styles.scoreN}>{totals[ti].sips}</Text>
+                <Text style={styles.small}>{E.sipsLabel}</Text>
+              </View>
+              <View style={{ flexDirection: "row", gap: 4, flexWrap: "wrap" }}>
+                {totals[ti].af > 0 && (
+                  <View style={[styles.scoreChip, { backgroundColor: colors.downBg }]}>
+                    <Text style={[styles.scoreChipText, { color: colors.redPale }]}>{format(E.mamaN, { n: totals[ti].af })}</Text>
+                  </View>
+                )}
+                {jokers && (
+                  <View style={[styles.scoreChip, { backgroundColor: left ? goldA(0.16) : colors.chip }]}>
+                    <Text style={[styles.scoreChipText, { color: left ? colors.gold : colors.muted }, !left && { textDecorationLine: "line-through" }]}>{E.joker}</Text>
+                  </View>
+                )}
+              </View>
+            </View>
+          );
+        })}
       </View>
 
       <View style={styles.strip}>
@@ -654,8 +682,8 @@ export function MatLogger({
         )}
       </Sheet>
 
-      <Sheet open={dialog === "pints"} onClose={() => setDialog(null)} title={M.pintsTitle} closeLabel={M.close}>
-        <Text style={styles.small}>{M.pintsSub}</Text>
+      <Sheet open={dialog === "pints"} onClose={() => setDialog(null)} title={E.title} closeLabel={M.close}>
+        <Text style={styles.small}>{E.sub}</Text>
         {[0, 1].map((ti) => (
           <Pressable
             key={ti}
@@ -727,10 +755,10 @@ export function MatLogger({
   );
 }
 
-function Round({ children, onPress, label, gold }: { children: string; onPress: () => void; label: string; gold?: boolean }) {
+function Round({ children, onPress, label, gold }: { children: React.ReactNode; onPress: () => void; label: string; gold?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityLabel={label} hitSlop={4} style={[styles.roundBtn, gold && { backgroundColor: goldA(0.15), borderColor: goldA(0.5) }]}>
-      <Text style={{ color: colors.cream, fontSize: 15, fontFamily: fonts.bodyBold }}>{children}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4} style={[styles.roundBtn, gold && { backgroundColor: goldA(0.15), borderColor: goldA(0.5) }]}>
+      {typeof children === "string" ? <Text style={{ color: colors.cream, fontSize: 15, fontFamily: fonts.bodyBold }}>{children}</Text> : children}
     </Pressable>
   );
 }
@@ -761,7 +789,12 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 4 },
   round: { fontFamily: fonts.display, fontSize: 20, color: colors.cream, textTransform: "uppercase" },
   score: { height: 32, paddingHorizontal: 8, borderRadius: 999, backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.line, flexDirection: "row", alignItems: "center", gap: 5 },
-  scoreN: { fontFamily: fonts.display, fontSize: 18, color: colors.cream },
+  scoreN: { fontFamily: fonts.display, fontSize: 30, lineHeight: 32, color: colors.cream },
+  scores: { flexDirection: "row", gap: 8, marginTop: 8 },
+  scoreCard: { flex: 1, gap: 4, padding: 10, borderRadius: 14, backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.line },
+  scoreName: { flex: 1, fontFamily: fonts.headBold, fontSize: 14, letterSpacing: 0.8, textTransform: "uppercase", color: colors.soft },
+  scoreChip: { paddingHorizontal: 7, height: 22, borderRadius: 6, justifyContent: "center" },
+  scoreChipText: { fontFamily: fonts.bodySemi, fontSize: 12 },
   af: { fontFamily: fonts.bodySemi, fontSize: 11, color: colors.redPale },
   dot: { width: 10, height: 10, borderRadius: 5 },
   roundBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.raised, borderWidth: 1, borderColor: colors.line, alignItems: "center", justifyContent: "center" },

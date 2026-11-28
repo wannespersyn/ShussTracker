@@ -107,19 +107,20 @@ const seasonInsights = cache(async (groupId: string, from: number, to: number): 
 
 /** `rules`: the crew's game and house rules (lib/rules.ts), already parsed. */
 /** `xmas`: whether the crew shows the Christmas look and board (lib/board.ts). */
-export type UserCrew = { id: string; name: string; members: number; games: number; lastPlayedAt: Date | null; createdBy: string; rules: Ruleset; xmas: boolean };
+/** `role`: the viewer's role in the crew ("admin" for the owner too). */
+export type UserCrew = { id: string; name: string; members: number; games: number; lastPlayedAt: Date | null; createdBy: string; role: "admin" | "member"; rules: Ruleset; xmas: boolean };
 
 /** The viewer's crews, most active first (most recent game, then size). */
 export const getUserCrews = cache(async (userId: string): Promise<UserCrew[]> => {
   const res = await db.execute(sql`
-    select g.id, g.name, g.created_by as "createdBy", g.rules,
+    select g.id, g.name, g.created_by as "createdBy", m.role, g.rules,
       (select count(*) from "group_member" m2 where m2.group_id = g.id)::int as members,
       (select count(*) from "game" x where x.group_id = g.id)::int as games,
       (select max(played_at) from "game" x where x.group_id = g.id) as "lastPlayedAt"
     from "group_member" m join "group" g on g.id = m.group_id
     where m.user_id = ${userId}
   `);
-  const crews = (res.rows as { id: string; name: string; createdBy: string; members: number; games: number; lastPlayedAt: string | Date | null; rules: unknown }[]).map(
+  const crews = (res.rows as { id: string; name: string; createdBy: string; role: "admin" | "member"; members: number; games: number; lastPlayedAt: string | Date | null; rules: unknown }[]).map(
     (r) => ({ ...r, lastPlayedAt: r.lastPlayedAt ? new Date(r.lastPlayedAt) : null, rules: parseRuleset(r.rules), xmas: parseBoardSettings(r.rules).xmas }),
   );
   return crews.sort(

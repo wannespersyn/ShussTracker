@@ -20,7 +20,7 @@ import { format, useT } from "@/lib/i18n";
 import { useRotation } from "@/lib/useRotation";
 import { CenterState, ErrorState } from "@/components/ui";
 import { FinalView, LiveTab, Podium, RotationHeader, RotationTabs, RoundProgress, RoundsTab, StandingsTable, type RotationTab } from "@/components/rotation/RotationScreens";
-import { colors, fonts } from "@/theme";
+import { colors, fonts, withAlpha } from "@/theme";
 
 export default function RotationScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -128,7 +128,7 @@ export default function RotationScreen() {
 const styles = StyleSheet.create({
   content: { padding: 20, gap: 18, paddingBottom: 48 },
   small: { fontFamily: fonts.body, fontSize: 13, lineHeight: 19, color: colors.muted },
-  finish: { alignSelf: "center", height: 40, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,138,124,0.45)", justifyContent: "center" },
+  finish: { alignSelf: "center", height: 40, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: withAlpha(colors.redPale, 0.45), justifyContent: "center" },
   finishText: { fontFamily: fonts.headBold, fontSize: 14, letterSpacing: 1.1, color: colors.redPale },
   primary: { height: 56, borderRadius: 16, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },
   primaryText: { fontFamily: fonts.headBold, fontSize: 19, letterSpacing: 1.1, color: colors.ink },

@@ -10,7 +10,7 @@ export type BetaKey = "wrapped" | "start" | "celebrations" | "mat" | "camera";
 export type BetaInfo = { optIn: boolean; newCount: number; features: Record<BetaKey, boolean>; disabled: string[] };
 
 export type Me = {
-  user: { id: string; name: string | null; email: string | null; image: string | null; isAdmin: boolean };
+  user: { id: string; name: string | null; email: string | null; image: string | null; isAdmin: boolean; cameraAccess?: boolean; provider?: string | null };
   crews: CrewSummary[];
   beta: BetaInfo;
 };
@@ -23,6 +23,8 @@ export type CrewSummary = {
   lastPlayedAt: string | null;
   createdBy: string;
   isOwner: boolean;
+  /** Owner or admin of this crew (lib/db/crew-roles.ts). */
+  isAdmin: boolean;
   /** Game, theme and house rules (lib/rules.ts). */
   rules: Ruleset;
 };
@@ -79,8 +81,14 @@ export type SessionInsight = {
   lines: { userId: string; name: string; games: number; wins: number; mama: number }[];
 };
 
+/** A member's role in a crew; the owner is always an admin. */
+export type CrewRole = "owner" | "admin" | "member";
+
+/** GET /api/v1/crews/{id}/members */
+export type CrewMember = { userId: string; name: string; role: CrewRole; isGuest: boolean };
+
 export type CrewDetail = {
-  crew: { id: string; name: string; createdBy: string; isOwner: boolean; plan: string; isPro: boolean; inviteCode?: string; rules: Ruleset; rulesSet: boolean; board: BoardSettings };
+  crew: { id: string; name: string; createdBy: string; isOwner: boolean; role: CrewRole | null; isAdmin: boolean; admins: number; plan: string; isPro: boolean; members: number; proUntil?: string | null; proSource?: string | null; inviteCode?: string; rules: Ruleset; rulesSet: boolean; board: BoardSettings };
   insights: {
     players: PlayerInsight[];
     duos: DuoInsight[];
@@ -139,6 +147,12 @@ export type GameDetail = {
     rotationId: string | null;
     canDelete: boolean;
     canEditKruip: boolean;
+    /** Logger, crew owner or admin; not tournament / Americano games. */
+    canEdit: boolean;
+    /** Logged on the mat: mamas come from the throws and can't be edited. */
+    onMat: boolean;
+    rounds: number;
+    loggedBy: string | null;
     teams: {
       id: string;
       label: string;
@@ -192,7 +206,7 @@ export type FeedGame = {
   id: string;
   playedAt: string;
   matType: "2" | "4" | "8";
-  teams: { label: string; finalRank: number | null; playerNames: string[] }[];
+  teams: { label: string; finalRank: number | null; playerNames: string[]; playerIds: string[] }[];
   commentCount: number;
   reactions: ReactionTally[];
   mama: number;
@@ -220,7 +234,73 @@ export type PlayerProfile = {
   opponents: { userId: string; name: string; timesPlayed: number }[];
   /** End-of-year badges, or null when there's nothing to show. */
   seasonBadges: { key: "xmasShuss" | "newYearThrow" | "winterStreak"; year: number; got: boolean; have: number; need: number }[] | null;
+  /** v2 profile (design: Me): head-to-heads, nemesis/victim, partner, vs the viewer. */
+  extras: ProfileExtras | null;
+  /** The 21 badges in the shared crew: got / total, points and rank. */
+  badges: { got: number; total: number; points: number; rank: number } | null;
+  /** Own profile only: the next Christmas edition and the editions you can watch. */
+  wrapped: { next: (WrappedRef & { opensAt: string }) | null; open: WrappedRef[] } | null;
 };
+
+export type Rival = { userId: string; name: string; w: number; l: number; n: number; last5: ("W" | "L")[]; mamaMe: number; mamaThem: number };
+export type ProfileExtras = {
+  rivals: Rival[];
+  nemesis: Rival | null;
+  victim: Rival | null;
+  bestPartner: { userId: string; name: string; w: number; l: number } | null;
+  vsViewer: { w: number; l: number; together: { w: number; l: number } } | null;
+  since: string | null;
+  eloMonth: number;
+};
+
+export type BadgeTier = "common" | "rare" | "epic" | "legendary" | "christmas" | "shame";
+export type BadgeCat = "streak" | "games" | "mama" | "social" | "shame" | "xmas";
+export type Badge = { id: string; cat: BadgeCat; tier: BadgeTier; name: string; desc: string; have: number; need: number; got: boolean; rarity: number; at: string | null };
+/** GET /api/v1/crews/{id}/badges */
+export type CrewBadges = {
+  crew: { id: string; name: string };
+  badges: Badge[];
+  got: number;
+  total: number;
+  points: number;
+  rank: number;
+  board: { userId: string; name: string; points: number; got: number; best: string | null; me: boolean }[];
+};
+
+export type WrappedEdition = "year" | "xmas";
+export type WrappedRef = { edition: WrappedEdition; year: number };
+export type WrappedV2 = {
+  edition: WrappedEdition;
+  year: number;
+  crewName: string;
+  name: string;
+  games: number;
+  nights: number;
+  everyDays: number;
+  buckets: { key: string; n: number }[];
+  busiest: { key: string; n: number } | null;
+  wins: number;
+  winPct: number;
+  elo: { start: number; end: number; peak: number; peakAt: string | null; curve: number[] };
+  mamas: number;
+  bestMamaNight: { night: string; n: number } | null;
+  mamaRank: number;
+  partner: { name: string; games: number; wins: number; winPct: number; mamas: number } | null;
+  nemesis: { name: string; n: number } | null;
+  victim: { name: string; n: number } | null;
+  streak: { n: number; from: string; to: string } | null;
+  badges: { n: number; rarest: { name: string; rarity: number } | null; icons: string[] };
+  rank: number;
+  of: number;
+  above: string[];
+  podium: { name: string; rank: number; me: boolean }[];
+};
+/** GET /api/v1/wrapped */
+export type WrappedV2Resp =
+  | { ready: true; data: WrappedV2 }
+  | { ready: false; reason: "not_open"; opensAt: string }
+  | { ready: false; reason: "few_games"; games: number; need: number };
+
 
 export type HeadToHead = {
   a: { id: string; name: string | null; stats: PlayerInsight | null };

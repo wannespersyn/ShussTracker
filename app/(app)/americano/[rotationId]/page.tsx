@@ -7,9 +7,6 @@
  * standings. Requires crew membership.
  */
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { groups } from "@/lib/db/schema";
 import { requireGroupMember, requireSession } from "@/lib/db/authz";
 import { getRotation } from "@/lib/db/rotations";
 import { firstName } from "@/lib/insights";
@@ -47,9 +44,8 @@ export default async function RotationPage({
   } catch {
     notFound();
   }
-  const [t, crew, mayDelete] = await Promise.all([
+  const [t, mayDelete] = await Promise.all([
     getT(),
-    db.query.groups.findFirst({ where: eq(groups.id, rotation.groupId), columns: { createdBy: true } }),
     isCrewAdmin(rotation.groupId, userId),
   ]);
   const R = t.rot;
@@ -58,7 +54,7 @@ export default async function RotationPage({
   const base = `/americano/${rotation.id}`;
   const live = rotation.status !== "completed";
   const tab: RotationTab = tabParam === "standings" || tabParam === "rounds" ? tabParam : "live";
-  const mayFinish = live && (rotation.createdBy === userId || crew?.createdBy === userId);
+  const mayFinish = live && (rotation.createdBy === userId || mayDelete);
   const champ = rotation.standings.find((s) => s.games > 0);
 
   const finish = mayFinish ? (

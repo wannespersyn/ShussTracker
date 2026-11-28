@@ -33,7 +33,8 @@ function Stage({ children, onClose, closeLabel }: { children: React.ReactNode; o
 
 type Finger = { id: string; x: number; y: number; c: string };
 
-const TEAM = [colors.gold, "#C8261A", "#4A6BFF", "#C6F04A"];
+/** Team colours: cream and the crew accent (amber, or blue for BeerToss crews); 8-mat adds red and green. */
+const TEAM = [colors.cream, colors.gold, "#C8261A", "#C6F04A"];
 
 /** Everyone puts one finger anywhere on the screen; each ring follows its
  * finger. Once exactly `count` fingers hold still, the rings beat and flip to
@@ -161,7 +162,7 @@ export function TeamDraw({
       </View>
       <View style={{ width: "100%", gap: 14, paddingHorizontal: 24 }}>
         {[teamA, teamB].map((names, i) => (
-          <Animated.View key={`${i}-${names.join()}`} entering={ZoomIn.delay(i * 350).springify()} style={[styles.team, { borderColor: i === 0 ? "#EFE7D3" : "#5FB7FF" }]}>
+          <Animated.View key={`${i}-${names.join()}`} entering={ZoomIn.delay(i * 350).springify()} style={[styles.team, { borderColor: i === 0 ? "#EFE7D3" : colors.gold }]}>
             <Text style={styles.teamLabel}>{i === 0 ? S.teamA : S.teamB}</Text>
             <Text style={styles.teamNames}>{names.join(" & ")}</Text>
           </Animated.View>

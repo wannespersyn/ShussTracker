@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { groupMembers, groups } from "@/lib/db/schema";
+import { isCrewAdmin } from "@/lib/db/crew-roles";
 
 /**
  * App-layer authorization. Neon/Auth.js has no equivalent of Supabase's
@@ -66,6 +67,12 @@ export async function requireGroupOwner(userId: string, groupId: string) {
     .limit(1);
 
   if (!group) throw new ForbiddenError("Only the crew owner can do this");
+}
+
+/** Throws ForbiddenError unless the user is a crew admin: the owner, an
+ * admin of the crew, or an app admin (lib/db/crew-roles.ts). */
+export async function requireGroupAdmin(userId: string, groupId: string) {
+  if (!(await isCrewAdmin(groupId, userId))) throw new ForbiddenError("Only a crew admin can do this");
 }
 
 /** Throws ForbiddenError unless the viewer and target share at least one

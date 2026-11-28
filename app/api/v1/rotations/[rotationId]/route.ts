@@ -6,7 +6,7 @@
  *         adding players) and whether the viewer may organize it.
  * PATCH → organizer: `{ mats, rounds, activeIds, addIds, tiebreaks }`
  *         changes it mid-night (lib/db/rotations.ts updateRotation).
- * DELETE → crew owner / app admin: deletes it and every game played in it
+ * DELETE → crew admin / app admin: deletes it and every game played in it
  *          (Elo and stats are recalculated without them).
  */
 import { eq } from "drizzle-orm";
@@ -43,7 +43,7 @@ export const GET = api<Ctx>(async (req, { params }) => {
   return {
     rotation,
     crew: crew ? { id: crew.id, name: crew.name } : null,
-    canManage: rotation.createdBy === userId || crew?.createdBy === userId,
+    canManage: rotation.createdBy === userId || canDelete,
     canDelete,
     roster: insights.players.map((p) => ({ id: p.userId, name: p.name, isGuest: p.isGuest, elo: p.elo, games: p.games })),
   };

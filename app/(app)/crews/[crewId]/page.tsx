@@ -67,6 +67,7 @@ export default async function CrewPage({
     getUserCrews(userId),
   ]);
   const isOwner = group.createdBy === userId;
+  const isAdmin = isOwner || myCrews.find((c) => c.id === crewId)?.role === "admin";
   const board = parseBoardSettings(group.rules);
   const season = board.xmas ? xmasSeasonAt() : null;
   const pro = await crewIsPro(crewId);
@@ -132,7 +133,7 @@ export default async function CrewPage({
                 {t.crew.founding}
               </span>
             )}
-            {isOwner && (
+            {isAdmin && (
               <IconButton href={`/crews/${crewId}/manage`} label={t.crew.manage}>
                 <SettingsIcon />
               </IconButton>
@@ -145,7 +146,7 @@ export default async function CrewPage({
             {since && ` · ${format(t.crew.since, { d: since })}`}
           </span>
           <div className="flex items-center gap-2 shrink-0">
-            {isOwner && group.inviteCode && (
+            {isAdmin && group.inviteCode && (
               <ShareButton
                 label={t.app.invite}
                 title={format(t.manage.shareTitle, { crew: group.name })}
@@ -164,7 +165,7 @@ export default async function CrewPage({
         <CrewKickstart
           t={t}
           crewId={crewId}
-          isOwner={isOwner}
+          isOwner={isAdmin}
           rulesSet={gameRulesChosen(group.rules)}
           players={insights.players.length}
           games={insights.totalGames}
@@ -336,7 +337,7 @@ export default async function CrewPage({
                 {t.crew.sendClaim}
               </a>
             )}
-            {isOwner && (
+            {isAdmin && (
               <ConfirmForm action={removeGuestAction.bind(null, crewId, g.id)} confirmMessage={format(t.more.removeGuest, { name: g.name })}>
                 <button type="submit" className="font-heading font-bold text-xs tracking-[0.1em] uppercase text-red">
                   {t.more.remove}

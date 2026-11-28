@@ -14,7 +14,7 @@
 import { after } from "next/server";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { games, groupMembers, groups, rotationGames, rotations } from "@/lib/db/schema";
+import { games, groupMembers, rotationGames, rotations } from "@/lib/db/schema";
 import { ForbiddenError, requireGroupMember } from "@/lib/db/authz";
 import { createGameRecord, type GameTeamInput, type ShotInput } from "@/lib/db/games";
 import { createRotation, finishRotation, getRotation, getRotationGame, recordRotationGame, updateRotation, type RotationUpdate } from "@/lib/db/rotations";
@@ -40,11 +40,10 @@ export async function requireRotationMember(rotationId: string, userId: string) 
   return rotation;
 }
 
-/** Whoever started it, or the crew owner. */
+/** Whoever started it, or a crew admin. */
 async function requireOrganizer(rotationId: string, userId: string) {
   const rotation = await requireRotationMember(rotationId, userId);
-  const crew = await db.query.groups.findFirst({ where: eq(groups.id, rotation.groupId), columns: { createdBy: true } });
-  if (rotation.createdBy !== userId && crew?.createdBy !== userId) throw new ForbiddenError();
+  if (rotation.createdBy !== userId && !(await isCrewAdmin(rotation.groupId, userId))) throw new ForbiddenError();
   return rotation;
 }
 

@@ -5,10 +5,24 @@ import { feedback, feedbackVotes } from "@/lib/db/schema";
 export type FeedbackType = "bug" | "idea" | "other";
 export type FeedbackStatus = "new" | "under_review" | "planned" | "in_progress" | "done" | "declined";
 
-export async function submitFeedback(input: { userId: string; groupId?: string | null; type: FeedbackType; text: string }) {
+export async function submitFeedback(input: {
+  userId: string;
+  groupId?: string | null;
+  type: FeedbackType;
+  text: string;
+  screenshotUrl?: string | null;
+  appInfo?: string | null;
+}) {
   const [row] = await db
     .insert(feedback)
-    .values({ userId: input.userId, groupId: input.groupId ?? null, type: input.type, text: input.text })
+    .values({
+      userId: input.userId,
+      groupId: input.groupId ?? null,
+      type: input.type,
+      text: input.text,
+      screenshotUrl: input.screenshotUrl ?? null,
+      appInfo: input.appInfo ?? null,
+    })
     .returning();
   if (input.type === "idea") await db.insert(feedbackVotes).values({ feedbackId: row.id, userId: input.userId });
   return row.id;
@@ -44,11 +58,6 @@ export async function toggleVote(feedbackId: string, userId: string) {
   } else {
     await db.insert(feedbackVotes).values({ feedbackId, userId });
   }
-}
-
-/** Admin inbox: everything, newest first. */
-export async function getAllFeedback() {
-  return db.query.feedback.findMany({ with: { votes: true, user: true, group: true }, orderBy: desc(feedback.createdAt) });
 }
 
 export async function setFeedbackStatus(id: string, status: FeedbackStatus) {

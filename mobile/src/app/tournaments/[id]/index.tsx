@@ -18,7 +18,7 @@ import { format, useT, type Dictionary } from "@/lib/i18n";
 import { useQuery } from "@/lib/useQuery";
 import { Button, Card, CenterState, ErrorState, Kicker, Txt } from "@/components/ui";
 import { Header } from "@/components/Header";
-import { colors, fonts, radius, goldA } from "@/theme";
+import { colors, fonts, radius, goldA, withAlpha, creamA } from "@/theme";
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const short = (e: TournamentEntrant | null, tbd: string) =>
@@ -151,7 +151,7 @@ export default function TournamentScreen() {
               <Txt style={styles.vsName} numberOfLines={1}>
                 {short(upNext.m.entrantA, T.tbd)}
               </Txt>
-              <Txt style={{ fontFamily: fonts.display, color: "#5b6460" }}>{T.vs}</Txt>
+              <Txt style={{ fontFamily: fonts.display, color: colors.dimmer }}>{T.vs}</Txt>
               <Txt style={[styles.vsName, { textAlign: "right" }]} numberOfLines={1}>
                 {short(upNext.m.entrantB, T.tbd)}
               </Txt>
@@ -208,7 +208,7 @@ export default function TournamentScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { padding: 20, gap: 14, paddingBottom: 40 },
-  deleteBtn: { alignSelf: "center", height: 40, paddingHorizontal: 16, marginTop: 8, borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,138,124,0.45)", justifyContent: "center" },
+  deleteBtn: { alignSelf: "center", height: 40, paddingHorizontal: 16, marginTop: 8, borderRadius: 999, borderWidth: 1, borderColor: withAlpha(colors.redPale, 0.45), justifyContent: "center" },
   deleteText: { fontFamily: fonts.headBold, fontSize: 14, letterSpacing: 1.1, color: colors.redPale },
   between: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   badge: {
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   vsName: { flex: 1, fontFamily: fonts.headBold, fontSize: 19, color: colors.cream, textTransform: "uppercase" },
   rank: { width: 22, fontFamily: fonts.display, fontSize: 18, color: colors.muted },
   roundLabel: { fontFamily: fonts.headSemi, fontSize: 12, letterSpacing: 1.6, color: colors.muted },
-  match: { borderRadius: radius.md, overflow: "hidden", borderWidth: 1, borderColor: "rgba(243,241,234,0.1)", backgroundColor: colors.raised },
+  match: { borderRadius: radius.md, overflow: "hidden", borderWidth: 1, borderColor: creamA(0.1), backgroundColor: colors.raised },
   side: { flexDirection: "row", alignItems: "center", gap: 8, height: 42, paddingHorizontal: 12 },
   wl: { fontFamily: fonts.display, fontSize: 15, color: colors.muted },
 });

@@ -3,7 +3,7 @@
  *
  * Loads the Barlow fonts, wires the providers (i18n, auth, selected crew)
  * and guards the routes: signed-out users only see /sign-in, signed-in
- * users the tabs. Keeps the splash screen up until fonts and the stored
+ * users first confirm they're 16+ (/age, once per phone), then the tabs. Keeps the splash screen up until fonts and the stored
  * session are ready.
  */
 import { useEffect } from "react";
@@ -21,12 +21,14 @@ import { BarlowCondensed_800ExtraBold } from "@expo-google-fonts/barlow-condense
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { I18nProvider } from "@/lib/i18n";
 import { CrewProvider } from "@/lib/crew";
+import { useAgeConfirmed } from "@/lib/age";
 import { colors } from "@/theme";
 
 void SplashScreen.preventAutoHideAsync();
 
 function RootStack() {
   const { status } = useAuth();
+  const ageOk = useAgeConfirmed();
   const [fontsLoaded] = useFonts({
     Barlow_400Regular,
     Barlow_500Medium,
@@ -45,7 +47,10 @@ function RootStack() {
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.surface } }}>
-      <Stack.Protected guard={status === "signedIn"}>
+      <Stack.Protected guard={status === "signedIn" && !ageOk}>
+        <Stack.Screen name="age" options={{ animation: "fade" }} />
+      </Stack.Protected>
+      <Stack.Protected guard={status === "signedIn" && ageOk}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="game/[id]" />
         <Stack.Screen name="player/[id]" />
@@ -53,6 +58,11 @@ function RootStack() {
         <Stack.Screen name="chwazi" />
         <Stack.Screen name="crews/[id]/manage" />
         <Stack.Screen name="crews/[id]/guests" />
+        <Stack.Screen name="crews/[id]/rules" />
+        <Stack.Screen name="crews/[id]/members" />
+        <Stack.Screen name="crews/[id]/invite" options={{ presentation: "transparentModal", animation: "fade" }} />
+        <Stack.Screen name="crews/[id]/add-guest" options={{ presentation: "transparentModal", animation: "fade" }} />
+        <Stack.Screen name="claim" options={{ presentation: "transparentModal", animation: "fade" }} />
         <Stack.Screen name="tournaments/new" />
         <Stack.Screen name="tournaments/[id]/index" />
         <Stack.Screen name="tournaments/[id]/match/[matchId]" />
@@ -61,6 +71,9 @@ function RootStack() {
         <Stack.Screen name="duos" />
         <Stack.Screen name="feedback" />
         <Stack.Screen name="settings" />
+        <Stack.Screen name="profile-edit" />
+        <Stack.Screen name="pro" />
+        <Stack.Screen name="legal/[doc]" />
         <Stack.Screen name="crews/[id]/tournaments" />
         <Stack.Screen name="americano/new" />
         <Stack.Screen name="americano/[id]/index" />
@@ -85,7 +98,7 @@ export default function RootLayout() {
     <I18nProvider>
       <AuthProvider>
         <CrewProvider>
-          <StatusBar style="light" />
+          <StatusBar style={colors.statusBar} />
           <RootStack />
         </CrewProvider>
       </AuthProvider>

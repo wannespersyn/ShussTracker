@@ -7,13 +7,13 @@
 import { KeyboardAvoidingView, Platform, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CrewSetup } from "@/components/crew/CrewSetup";
-import { colors } from "@/theme";
+import { colors, TAB_BAR_SPACE } from "@/theme";
 
 export function NoCrew() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={["top"]}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: TAB_BAR_SPACE }} keyboardShouldPersistTaps="handled">
           <CrewSetup />
         </ScrollView>
       </KeyboardAvoidingView>

@@ -4,8 +4,8 @@
  * Which of the user's crews the Home and Crew tabs show. Defaults to the
  * most active crew (first in /me); a switch is remembered on the device.
  * `version` / `invalidate` let screens refetch after a write. The selected
- * crew's rules set the wording (mama / reset) right away and the accent
- * colour (theme) from the next app start, see src/theme.ts.
+ * crew's rules set the wording (mama / reset). The look is per user, see
+ * src/theme.ts.
  *
  * Exports: CrewProvider, useCrew
  */
@@ -14,7 +14,6 @@ import * as SecureStore from "expo-secure-store";
 import { useAuth } from "@/auth/AuthProvider";
 import type { CrewSummary } from "@/api/types";
 import { useT } from "@/lib/i18n";
-import { THEME_KEY } from "@/theme";
 
 const KEY = "shussapp.crew";
 type Ctx = {
@@ -54,11 +53,7 @@ export function CrewProvider({ children }: { children: ReactNode }) {
 
   const { setCenterZone } = useT();
   const zone = value.crew?.rules.centerZone ?? "mama";
-  const theme = value.crew?.rules.theme ?? "leberschuss";
   useEffect(() => setCenterZone(zone), [zone, setCenterZone]);
-  useEffect(() => {
-    SecureStore.setItemAsync(THEME_KEY, theme).catch(() => {});
-  }, [theme]);
 
   return <CrewContext.Provider value={value}>{children}</CrewContext.Provider>;
 }

@@ -1,31 +1,31 @@
 /**
  * CrewSwitcher
  *
- * The crew switcher, like the website's: a pill (Home header) or the crew's
- * name as the screen title (Crew tab, `variant="title"`). With 2+ crews it
- * opens a dropdown of the user's crews; picking one switches the selected
- * crew everywhere. With one crew the pill is hidden unless `showSingle`
- * (Home, where it leads to starting or joining a crew, like the dropdown's
- * last row) and the title is plain text.
+ * The crew switcher (design: Home header): a pill, or the crew's name as
+ * the screen title (Crew tab, `variant="title"`). Tapping it opens a menu
+ * anchored right under it: "Your crews" with each crew's players and games
+ * (the selected one tinted, with a dot), then "Join or start a crew" and "Claim a
+ * guest profile". Picking a crew switches it everywhere. With one crew the
+ * pill is hidden unless `showSingle`; the title then is plain text.
  */
-import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import Svg, { Circle, Path } from "react-native-svg";
 import { router } from "expo-router";
-import { SymbolView } from "expo-symbols";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCrew } from "@/lib/crew";
-import { useT } from "@/lib/i18n";
-import { colors, fonts, radius } from "@/theme";
+import { format, useT } from "@/lib/i18n";
+import { colors, fonts, goldA, creamA } from "@/theme";
 
 export function CrewSwitcher({ showSingle = false, variant = "pill" }: { showSingle?: boolean; variant?: "pill" | "title" }) {
   const { t } = useT();
   const { crews, crew, setCrewId } = useCrew();
-  const [open, setOpen] = useState(false);
-  const insets = useSafeAreaInsets();
+  const { width: screenW } = useWindowDimensions();
+  const anchor = useRef<ComponentRef<typeof Pressable>>(null);
+  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
   const many = crews.length > 1;
   const title = variant === "title";
   if (!crew) return null;
-  if (title && !many) {
+  if (title && !many && !showSingle) {
     return (
       <Text style={styles.title} numberOfLines={1}>
         {crew.name}
@@ -34,61 +34,90 @@ export function CrewSwitcher({ showSingle = false, variant = "pill" }: { showSin
   }
   if (!many && !showSingle) return null;
 
+  const MENU_W = 250;
+  function open() {
+    anchor.current?.measureInWindow((x, y, w, h) => {
+      // Align with the pill's left edge, or its right edge when that keeps the menu on screen.
+      const left = x + MENU_W <= screenW - 12 ? x : Math.max(12, x + w - MENU_W);
+      setMenu({ top: y + h + 6, left });
+    });
+  }
+  const close = () => setMenu(null);
+  const go = (path: "/crews/new" | "/claim") => {
+    close();
+    router.push(path);
+  };
+
   return (
     <>
       <Pressable
-        onPress={() => (many ? setOpen(true) : router.push("/crews/new"))}
+        ref={anchor}
+        onPress={open}
         accessibilityRole="button"
         accessibilityLabel={t.home.switchCrew}
-        style={({ pressed }) => [title ? styles.titleRow : styles.pill, pressed && { opacity: 0.7 }]}
+        accessibilityState={{ expanded: !!menu }}
+        hitSlop={{ top: 4, bottom: 4 }}
+        style={({ pressed }) => [title ? styles.titleRow : styles.pill, menu && !title && { borderColor: colors.gold }, pressed && { opacity: 0.8 }]}
       >
         <Text style={title ? styles.title : styles.pillText} numberOfLines={1}>
           {crew.name}
         </Text>
-        <SymbolView
-          name="chevron.down"
-          size={title ? 16 : 11}
-          weight="semibold"
-          tintColor={title ? colors.muted : colors.cream}
-          fallback={<Text style={styles.chev}>⌄</Text>}
-        />
+        <Svg width={title ? 16 : 13} height={title ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke={title ? colors.muted : colors.cream} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M6 9l6 6 6-6" />
+        </Svg>
       </Pressable>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} accessibilityLabel={t.common.close} />
-        <View style={[styles.menu, title ? { left: 20 } : { right: 20 }, { top: insets.top + (title ? 64 : 56) }]} accessibilityRole="menu">
-          {crews.map((c) => {
-            const active = c.id === crew.id;
-            return (
-              <Pressable
-                key={c.id}
-                onPress={() => {
-                  setCrewId(c.id);
-                  setOpen(false);
-                }}
-                accessibilityRole="menuitem"
-                accessibilityState={{ selected: active }}
-                style={({ pressed }) => [styles.item, (active || pressed) && styles.itemOn]}
-              >
-                <Text style={[styles.itemText, { color: active ? colors.gold : colors.soft }]} numberOfLines={1}>
-                  {c.name}
-                </Text>
-                {active && <View style={styles.dot} />}
-              </Pressable>
-            );
-          })}
-          <View style={styles.divider} />
-          <Pressable
-            onPress={() => {
-              setOpen(false);
-              router.push("/crews/new");
-            }}
-            accessibilityRole="menuitem"
-            style={({ pressed }) => [styles.item, pressed && styles.itemOn]}
-          >
-            <Text style={styles.allText}>{t.app.anotherCrew}</Text>
-          </Pressable>
-        </View>
+      <Modal visible={!!menu} transparent animationType="fade" onRequestClose={close}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={t.common.close} />
+        {menu && (
+          <View style={[styles.menu, { top: menu.top, left: menu.left, width: MENU_W }]} accessibilityRole="menu">
+            <Text style={styles.menuHead}>{t.crewMenu.yourCrews}</Text>
+            {crews.map((c) => {
+              const active = c.id === crew.id;
+              return (
+                <Pressable
+                  key={c.id}
+                  onPress={() => {
+                    setCrewId(c.id);
+                    close();
+                  }}
+                  accessibilityRole="menuitem"
+                  accessibilityState={{ checked: active }}
+                  style={({ pressed }) => [styles.item, active ? { backgroundColor: goldA(0.1) } : pressed && styles.itemOn]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.itemText, active && { color: colors.gold }]} numberOfLines={1}>
+                      {c.name}
+                    </Text>
+                    <Text style={styles.itemMeta} numberOfLines={1}>
+                      {format(t.crewMenu.crewMeta, { n: c.members, g: c.games })}
+                    </Text>
+                  </View>
+                  <View style={[styles.dot, !active && { backgroundColor: "transparent" }]} />
+                </Pressable>
+              );
+            })}
+            <View style={styles.divider} />
+            <Pressable onPress={() => go("/crews/new")} accessibilityRole="menuitem" style={({ pressed }) => [styles.action, pressed && styles.itemOn]}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.gold} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                <Circle cx={12} cy={12} r={9} />
+                <Path d="M12 8v8M8 12h8" />
+              </Svg>
+              <Text style={styles.actionText}>{t.crewMenu.joinOrStart}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => go("/claim")}
+              accessibilityRole="menuitem"
+              style={({ pressed }) => [styles.action, pressed && styles.itemOn]}
+            >
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.gold} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                <Circle cx={12} cy={8} r={4} />
+                <Path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6" />
+              </Svg>
+              <Text style={styles.actionText}>{t.crewMenu.claimGuest}</Text>
+            </Pressable>
+          </View>
+        )}
       </Modal>
     </>
   );
@@ -101,7 +130,7 @@ const styles = StyleSheet.create({
     maxWidth: 170,
     paddingHorizontal: 12,
     borderRadius: 999,
-    backgroundColor: colors.panel,
+    backgroundColor: colors.deep,
     borderWidth: 1,
     borderColor: colors.lineStrong,
     flexDirection: "row",
@@ -111,26 +140,26 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
   title: { flexShrink: 1, fontFamily: fonts.display, fontSize: 34, lineHeight: 38, letterSpacing: 0.6, color: colors.cream, textTransform: "uppercase" },
   pillText: { flexShrink: 1, fontFamily: fonts.bodySemi, fontSize: 13, color: colors.cream },
-  chev: { color: colors.cream, fontSize: 12 },
   menu: {
     position: "absolute",
-    minWidth: 200,
-    maxWidth: 260,
     padding: 6,
-    borderRadius: radius.md,
+    borderRadius: 14,
     backgroundColor: colors.raised,
     borderWidth: 1,
     borderColor: colors.lineStrong,
     shadowColor: "#000",
     shadowOpacity: 0.4,
     shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOffset: { width: 0, height: 16 },
     elevation: 12,
   },
-  item: { height: 42, paddingHorizontal: 12, borderRadius: 8, flexDirection: "row", alignItems: "center", gap: 8 },
-  itemOn: { backgroundColor: "rgba(243,241,234,0.05)" },
-  itemText: { flex: 1, fontFamily: fonts.headBold, fontSize: 15, letterSpacing: 0.8, textTransform: "uppercase" },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.gold },
-  divider: { height: 1, backgroundColor: colors.line, marginVertical: 4 },
-  allText: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.muted },
+  menuHead: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 4, fontFamily: fonts.headSemi, fontSize: 12, letterSpacing: 1.7, textTransform: "uppercase", color: colors.muted },
+  item: { height: 46, paddingHorizontal: 10, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 },
+  itemOn: { backgroundColor: creamA(0.05) },
+  itemText: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.cream },
+  itemMeta: { fontFamily: fonts.body, fontSize: 12, color: colors.muted },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.gold },
+  divider: { height: 1, backgroundColor: colors.line, marginVertical: 6, marginHorizontal: 4 },
+  action: { height: 44, paddingHorizontal: 10, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 },
+  actionText: { fontFamily: fonts.bodySemi, fontSize: 14, color: colors.cream },
 });
