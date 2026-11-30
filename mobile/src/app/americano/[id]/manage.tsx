@@ -3,9 +3,11 @@
  *
  * Change a running Americano / Mexicano like on the website: mats, rounds,
  * who keeps playing, who joins from the crew, and the standings order.
- * Shows what gets planned again and asks to confirm before saving.
+ * Shows what gets planned again and asks to confirm before saving. Delete
+ * is here too (also for a finished one, then the only thing on the page).
  *
- * Data: GET /api/v1/rotations/{id}, PATCH /api/v1/rotations/{id}
+ * Data: GET /api/v1/rotations/{id}, PATCH /api/v1/rotations/{id},
+ *       DELETE /api/v1/rotations/{id}
  */
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -19,7 +21,7 @@ import { format, useT } from "@/lib/i18n";
 import { useRotation } from "@/lib/useRotation";
 import { Button, CenterState, ErrorState, Toggle, Txt } from "@/components/ui";
 import { Header } from "@/components/Header";
-import { colors, fonts, radius, creamA } from "@/theme";
+import { colors, fonts, radius, creamA, withAlpha } from "@/theme";
 
 const first = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 
@@ -35,7 +37,35 @@ export default function ManageRotation() {
 
   if (q.error && !q.data) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <CenterState />;
-  const { rotation: v, roster, canManage } = q.data;
+  const { rotation: v, roster, canManage, canDelete } = q.data;
+
+  function remove() {
+    Alert.alert(R.delete, R.deleteConfirm, [
+      { text: t.game.cancel, style: "cancel" },
+      {
+        text: t.tl.amDelete,
+        style: "destructive",
+        onPress: async () => {
+          await api(`/rotations/${v.id}`, { method: "DELETE" });
+          invalidate();
+          router.dismiss(2);
+        },
+      },
+    ]);
+  }
+  const deleteBtn = canDelete ? (
+    <Pressable onPress={remove} accessibilityRole="button" style={styles.delete}>
+      <Text style={styles.deleteText}>{R.delete}</Text>
+    </Pressable>
+  ) : null;
+
+  if (v.status === "completed" && canDelete)
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }} edges={["top", "bottom"]}>
+        <Header title={R.manageTitle} sub={v.name} />
+        <ScrollView contentContainerStyle={styles.content}>{deleteBtn}</ScrollView>
+      </SafeAreaView>
+    );
   if (!canManage || v.status === "completed") return <CenterState title="—" />;
 
   const st = edit ?? { mats: v.mats, rounds: v.rounds, active: v.players.filter((p) => p.active).map((p) => p.id), add: [], order: v.tiebreaks };
@@ -49,7 +79,7 @@ export default function ManageRotation() {
     : v.mode === "americano"
       ? format(R.impactA, { from: currentRound + 1, to: Math.max(st.rounds, currentRound + 1), n })
       : format(R.impactM, { n });
-  const label: Record<TiebreakKey, string> = { pct: R.tbPct, wins: R.tbWins, mama: R.tbMama, sips: R.tbSips, elo: R.tbElo };
+  const label: Record<TiebreakKey, string> = { pct: R.tbPct, wins: R.tbWins, mama: R.tbMama, sips: R.tbSips, elo: R.tbElo, played: R.tbPlayed, h2h: R.tbH2h };
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
     if (j < 0 || j >= st.order.length) return;
@@ -160,6 +190,7 @@ export default function ManageRotation() {
         <Text style={styles.small}>{impact}</Text>
         {error && <Txt style={{ color: colors.redPale }}>{error}</Txt>}
         <Button label={saving ? R.saving : R.save} disabled={n < 4} loading={saving} onPress={save} />
+        {deleteBtn}
       </ScrollView>
     </SafeAreaView>
   );
@@ -167,6 +198,8 @@ export default function ManageRotation() {
 
 const styles = StyleSheet.create({
   content: { padding: 20, gap: 14, paddingBottom: 40 },
+  delete: { alignSelf: "center", marginTop: 12, height: 40, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: withAlpha(colors.redPale, 0.45), justifyContent: "center" },
+  deleteText: { fontFamily: fonts.headBold, fontSize: 14, letterSpacing: 1.1, color: colors.redPale },
   kicker: { fontFamily: fonts.headBold, fontSize: 12, letterSpacing: 1.6, color: colors.muted, textTransform: "uppercase" },
   small: { fontFamily: fonts.body, fontSize: 12, lineHeight: 17, color: colors.muted },
   big: { fontFamily: fonts.display, fontSize: 28, color: colors.cream },

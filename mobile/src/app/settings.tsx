@@ -4,7 +4,7 @@
  * Design: canvas rij 7 "Settings". Grouped rows: Profile (name, email →
  * Edit profile), Preferences (language sheet, log games on the mat,
  * notifications), Crews (your crews, Crew Pro, join or start, invite),
- * Help (send feedback, beta & camera mode, privacy & terms) and Account
+ * Help (replay the tour, send feedback, privacy & terms) and Account
  * (download your data, sign out, delete account with a confirm sheet).
  * Version at the bottom. Appearance opens a sheet with the three looks
  * (mini preview each) and the Christmas season switch; a change is saved on
@@ -13,7 +13,7 @@
  * Data: GET /api/v1/me/export, DELETE /api/v1/me, GET /api/v1/crews/{id} (plan)
  */
 import { useEffect, useState } from "react";
-import { Alert, AppState, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import { Alert, AppState, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -31,6 +31,7 @@ import { Header } from "@/components/Header";
 import { BottomSheet, ListOption } from "@/components/BottomSheet";
 import { SettingsGroup, SettingsRow } from "@/components/settings/SettingsList";
 import { USE_MAT_KEY } from "@/components/log/LogGame";
+import { useTour } from "@/lib/tour";
 import { APP_VERSION } from "@/lib/version";
 import { appearance, colors, fonts, LOOKS, lookTokens, setAppearance, type Look } from "@/theme";
 
@@ -41,6 +42,7 @@ export default function SettingsScreen() {
   const S = t.s7;
   const { me, signOut } = useAuth();
   const { crews, crew } = useCrew();
+  const { startTour } = useTour();
   const detail = useQuery<CrewDetail>(crew ? `/crews/${crew.id}` : null);
   const plan = detail.data?.crew;
   const [sheet, setSheet] = useState<null | "lang" | "look" | "legal" | "delete">(null);
@@ -114,7 +116,7 @@ export default function SettingsScreen() {
           <SettingsRow icon="globe" label={S.language} value={LANG[locale]} onPress={() => setSheet("lang")} />
           <SettingsRow icon="moon" label={S.appearance} value={lookName[appearance.look]} onPress={() => setSheet("look")} />
           <SettingsRow icon="mat" label={S.logOnMat} toggle on={useMat} onPress={toggleMat} />
-          <SettingsRow icon="bell" label={S.notifications} value={push == null ? "" : push ? S.on : S.off} onPress={() => void Linking.openSettings()} />
+          <SettingsRow icon="bell" label={S.notifications} value={push == null ? "" : push ? S.on : S.off} onPress={() => router.push("/notification-settings")} />
         </SettingsGroup>
 
         <SettingsGroup title={S.groupCrews}>
@@ -125,8 +127,8 @@ export default function SettingsScreen() {
         </SettingsGroup>
 
         <SettingsGroup title={S.groupHelp}>
+          <SettingsRow icon="film" label={S.replayTour} onPress={startTour} />
           <SettingsRow icon="chat" label={S.sendFeedback} onPress={() => router.push("/feedback")} />
-          <SettingsRow icon="flask" label={S.beta} onPress={() => router.push("/beta")} />
           <SettingsRow icon="shield" label={S.privacyTerms} onPress={() => setSheet("legal")} />
         </SettingsGroup>
 

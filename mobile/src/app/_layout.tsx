@@ -8,6 +8,7 @@
  */
 import { useEffect } from "react";
 import { Stack } from "expo-router";
+import * as ScreenOrientation from "expo-screen-orientation";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
@@ -21,8 +22,12 @@ import { BarlowCondensed_800ExtraBold } from "@expo-google-fonts/barlow-condense
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { I18nProvider } from "@/lib/i18n";
 import { CrewProvider } from "@/lib/crew";
+import { TourProvider } from "@/lib/tour";
 import { useAgeConfirmed } from "@/lib/age";
 import { colors } from "@/theme";
+
+// Portrait everywhere; only the tournament knock-out tab unlocks it (TBracketLandscape).
+void ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => undefined);
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -65,6 +70,8 @@ function RootStack() {
         <Stack.Screen name="claim" options={{ presentation: "transparentModal", animation: "fade" }} />
         <Stack.Screen name="tournaments/new" />
         <Stack.Screen name="tournaments/[id]/index" />
+        <Stack.Screen name="tournaments/[id]/live" />
+        <Stack.Screen name="tournaments/[id]/settings" />
         <Stack.Screen name="tournaments/[id]/match/[matchId]" />
         <Stack.Screen name="recap/[crewId]" options={{ presentation: "fullScreenModal" }} />
         <Stack.Screen name="vs/[a]/[b]" />
@@ -72,6 +79,7 @@ function RootStack() {
         <Stack.Screen name="feedback" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="profile-edit" />
+        <Stack.Screen name="notification-settings" />
         <Stack.Screen name="pro" />
         <Stack.Screen name="legal/[doc]" />
         <Stack.Screen name="crews/[id]/tournaments" />
@@ -98,8 +106,10 @@ export default function RootLayout() {
     <I18nProvider>
       <AuthProvider>
         <CrewProvider>
-          <StatusBar style={colors.statusBar} />
-          <RootStack />
+          <TourProvider>
+            <StatusBar style={colors.statusBar} />
+            <RootStack />
+          </TourProvider>
         </CrewProvider>
       </AuthProvider>
     </I18nProvider>

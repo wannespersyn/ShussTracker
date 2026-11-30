@@ -10,7 +10,7 @@
  * players around you, with a bar for each Elo); the last session; and the
  * surprise of the night (an upset from the feed). Cards fade in one after
  * the other. Without games: the empty state; while loading: skeletons.
- * Pull to refresh.
+ * Pull to refresh. Snow at the top in the Christmas look.
  *
  * Data: GET /api/v1/crews/{crewId}, GET /api/v1/crews/{crewId}/feed
  */
@@ -25,7 +25,7 @@ import { useCrew } from "@/lib/crew";
 import { format, useT } from "@/lib/i18n";
 import { useQuery } from "@/lib/useQuery";
 import type { CrewDetail, CrewFeed } from "@/api/types";
-import { ErrorState, PressableScale, Skeleton, Sparkline, XmasHat } from "@/components/ui";
+import { ErrorState, PressableScale, Skeleton, Snow, Sparkline, XmasHat } from "@/components/ui";
 import { CrewSwitcher } from "@/components/CrewSwitcher";
 import { NoCrew } from "@/components/crew/NoCrew";
 import { colors, fonts, goldA, TAB_BAR_SPACE } from "@/theme";
@@ -161,13 +161,10 @@ export default function Home() {
   const mine = insights.players.find((p) => p.userId === userId);
 
   if (!mine || mine.games === 0) {
-    // Design: EmptyHome.
+    // Design: EmptyHome, plus the normal header so you can still switch crew and reach settings.
     return (
       <SafeAreaView style={styles.screen} edges={["top"]}>
-        <View style={{ paddingHorizontal: 20, paddingTop: 18, gap: 2 }}>
-          <Text style={{ fontFamily: fonts.body, fontSize: 14, color: colors.muted }}>{crew.name}</Text>
-          <Text style={styles.hi}>{format(H.hi, { name: first(me?.user.name ?? "") })}</Text>
-        </View>
+        <View style={{ paddingHorizontal: 16, paddingTop: 4 }}>{header}</View>
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
             <Svg width={40} height={40} viewBox="0 0 24 24" fill="none" stroke={colors.gold} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -182,6 +179,9 @@ export default function Home() {
           </PressableScale>
           <PressableScale onPress={() => router.push({ pathname: "/crews/[id]/invite", params: { id: crew.id } })} accessibilityRole="button" style={styles.ghost}>
             <Text style={styles.ghostText}>{H.inviteMore}</Text>
+          </PressableScale>
+          <PressableScale onPress={() => router.push({ pathname: "/crews/[id]/add-guest", params: { id: crew.id } })} accessibilityRole="button" style={styles.ghost}>
+            <Text style={styles.ghostText}>{t.crew2.addGuest}</Text>
           </PressableScale>
         </View>
       </SafeAreaView>
@@ -211,6 +211,7 @@ export default function Home() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
+      <Snow />
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={q.refreshing} onRefresh={q.reload} tintColor={colors.gold} />}>
         {header}
 

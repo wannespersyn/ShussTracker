@@ -15,16 +15,21 @@
  * No badge yet (your own view): the design's empty state (Badges – nog geen
  * badges) with a button to all badges.
  *
- * Data: GET /api/v1/crews/{crewId}/badges?userId=
+ * Your own Badges tab has scope chips (design: Achievements): "All crews"
+ * (default with 2+ crews: a badge counts when got in any crew; points stay
+ * per crew) or one crew; crews in the crew list order (favourites first, with a star).
+ *
+ * Data: GET /api/v1/crews/{crewId}/badges?userId=, GET /api/v1/me/badges (all crews)
  */
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import Svg, { Circle, Path } from "react-native-svg";
-import type { Badge, BadgeCat, CrewBadges } from "@/api/types";
+import type { Badge, BadgeCat, CrewBadges, MyBadges } from "@/api/types";
 import { useAuth } from "@/auth/AuthProvider";
 import { useCrew } from "@/lib/crew";
+import { FavStar } from "@/components/FavStar";
 import { format, useT } from "@/lib/i18n";
 import { useQuery } from "@/lib/useQuery";
 import { BottomSheet, ListOption } from "@/components/BottomSheet";
@@ -36,11 +41,11 @@ const POINTS = { common: 10, rare: 25, epic: 50, legendary: 100, christmas: 50, 
 const CATS: BadgeCat[] = ["streak", "games", "mama", "social", "shame", "xmas"];
 
 export default function AchievementsScreen() {
-  const params = useLocalSearchParams<{ userId?: string; crewId?: string; tab?: string }>();
+  const params = useLocalSearchParams<{ userId?: string; crewId?: string; tab?: string; badge?: string; share?: string; scope?: string }>();
   const { t, locale } = useT();
   const b = t.bdg;
   const { me } = useAuth();
-  const { crew: active, crews } = useCrew();
+  const { crew: active, crews, isFav } = useCrew();
   const [crewId, setCrewId] = useState(params.crewId || active?.id || "");
   const [tab, setTab] = useState<"badges" | "board">(params.tab === "board" ? "board" : "badges");
   const [all, setAll] = useState(false);
@@ -49,6 +54,26 @@ export default function AchievementsScreen() {
   const userId = params.userId || me?.user.id || "";
   const q = useQuery<CrewBadges>(crewId ? `/crews/${crewId}/badges?userId=${userId}&lang=${locale}` : null);
   const isMe = userId === me?.user.id;
+  // Your own badges: over all crews (default with 2+ crews) or one crew. The leaderboard is always one crew.
+  const [scope, setScope] = useState<"all" | "crew">((params.scope === "all" || !params.crewId) && crews.length > 1 ? "all" : "crew");
+  const useAll = isMe && scope === "all" && tab === "badges";
+  const allQ = useQuery<MyBadges>(useAll ? `/me/badges?lang=${locale}` : null);
+  const src = useAll ? allQ : q;
+
+  // From a "New badge" push: open that badge (and the share sheet for "Share").
+  // Opening happens while rendering (React's "adjust state on change"); sharing is a side effect.
+  const [opened, setOpened] = useState(false);
+  if (!opened && params.badge && q.data) {
+    setOpened(true);
+    const hit = q.data.badges.find((x) => x.id === params.badge);
+    if (hit) setSel(hit);
+  }
+  const shared = useRef(false);
+  useEffect(() => {
+    if (shared.current || params.share !== "1" || !sel || sel.id !== params.badge) return;
+    shared.current = true;
+    void Share.share({ message: format(t.notif.shareBadge, { name: sel.name, desc: sel.desc }) }).catch(() => {});
+  }, [sel, params.share, params.badge, t]);
   const loc = locale === "nl" ? "nl-BE" : "en-GB";
   const dateFmt = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short" });
   const longFmt = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric" });
@@ -65,15 +90,19 @@ export default function AchievementsScreen() {
     </View>
   );
 
-  if (q.error && !q.data) {
+  if (src.error && !src.data) {
     return (
       <SafeAreaView style={styles.screen} edges={["top"]}>
         <View style={{ paddingHorizontal: 16 }}>{header}</View>
-        <ErrorState error={q.error} onRetry={q.reload} />
+        <ErrorState error={src.error} onRetry={src.reload} />
       </SafeAreaView>
     );
   }
-  const d = q.data;
+  const d: CrewBadges | undefined = useAll
+    ? allQ.data
+      ? { crew: { id: "all", name: b.allCrews }, badges: allQ.data.badges, got: allQ.data.got, total: allQ.data.total, points: allQ.data.points, rank: 0, board: [] }
+      : undefined
+    : (q.data ?? undefined);
   const latest = d
     ? d.badges
         .filter((x) => x.got && x.at)
@@ -150,17 +179,43 @@ export default function AchievementsScreen() {
           </View>
         ) : tab === "badges" ? (
           <>
+            {isMe && crews.length > 1 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={b.scopeA11y} contentContainerStyle={{ gap: 8, paddingHorizontal: 2 }}>
+                {[{ id: "all", name: b.allCrews }, ...crews].map((c) => {
+                  const on = c.id === "all" ? scope === "all" : scope === "crew" && c.id === crewId;
+                  return (
+                    <Pressable
+                      key={c.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      hitSlop={{ top: 5, bottom: 5 }}
+                      onPress={() => {
+                        if (c.id === "all") return setScope("all");
+                        setScope("crew");
+                        setCrewId(c.id);
+                      }}
+                      style={[styles.scope, on && { backgroundColor: colors.fill }]}
+                    >
+                      {c.id !== "all" && isFav(c.id) && <FavStar on size={12} color={on ? colors.onFill : colors.soft} />}
+                      <Text style={[styles.scopeText, on && { color: colors.onFill }]}>{c.name}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
             <View style={styles.summary}>
               <View>
                 <Text style={styles.bigNum}>
                   {d.got}
                   <Text style={styles.bigOf}>{` / ${d.total}`}</Text>
                 </Text>
-                <Text style={[styles.muted13, { marginTop: 6 }]}>{b.unlocked}</Text>
+                <Text style={[styles.muted13, { marginTop: 6 }]}>{useAll ? format(b.acrossCrews, { n: allQ.data?.crews ?? 0 }) : b.unlocked}</Text>
               </View>
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={styles.points}>{format(b.pt, { n: d.points })}</Text>
-                <Text style={[styles.muted13, { marginTop: 6 }]}>{format(b.rankIn, { r: d.rank, crew: d.crew.name })}</Text>
+                <Text style={styles.points}>{useAll ? format(b.crewsN, { n: allQ.data?.crews ?? 0 }) : format(b.pt, { n: d.points })}</Text>
+                <Text style={[styles.muted13, { marginTop: 6 }]}>
+                  {useAll ? b.perCrewPoints : format(b.rankIn, { r: d.rank, crew: d.crew.name })}
+                </Text>
               </View>
             </View>
 
@@ -402,6 +457,8 @@ const styles = StyleSheet.create({
   tilePad: { width: "32%" },
   tileName: { fontFamily: fonts.bodySemi, fontSize: 13, lineHeight: 15, color: colors.cream, textAlign: "center" },
   tileBar: { width: "70%", height: 3, borderRadius: 2, backgroundColor: colors.chip },
+  scope: { height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.chip, flexDirection: "row", alignItems: "center", gap: 5 },
+  scopeText: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.soft },
   crewPill: {
     height: 36,
     maxWidth: 220,

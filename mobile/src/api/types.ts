@@ -101,7 +101,7 @@ export type CrewDetail = {
   /** That season's board (Elo from 1000); Pro crews only, else null. */
   seasonInsights: CrewDetail["insights"] | null;
   guests: { id: string; name: string; claimToken: string | null }[];
-  tournaments: { id: string; name: string; format: string; status: "setup" | "active" | "completed"; createdAt: string }[];
+  tournaments: { id: string; name: string; format: string; status: "setup" | "active" | "completed" | "paused"; createdAt: string }[];
   events: CrewEvent[];
   cameras: { id: string; name: string; calibrating: boolean }[];
 };
@@ -116,6 +116,8 @@ export type CrewEvent = {
   createdAt: string;
   champion: string | null;
   players: number;
+  /** Live tournaments only: mats, teams and how far it is (Events hub). */
+  progress?: { mats: number; teams: number; played: number; total: number; stage: "poules" | "knockout" | "bracket" | "finished" };
 };
 
 export type RecordKind = "streak" | "mamaGame" | "mamaLeader" | "kruipLeader";
@@ -236,12 +238,26 @@ export type PlayerProfile = {
   seasonBadges: { key: "xmasShuss" | "newYearThrow" | "winterStreak"; year: number; got: boolean; have: number; need: number }[] | null;
   /** v2 profile (design: Me): head-to-heads, nemesis/victim, partner, vs the viewer. */
   extras: ProfileExtras | null;
-  /** The 21 badges in the shared crew: got / total, points and rank. */
-  badges: { got: number; total: number; points: number; rank: number } | null;
+  /** The 21 badges in the shared crew: got / total, points and rank. With scope=all: over all crews, `perCrew` (points count per crew, so 0). */
+  badges: { got: number; total: number; points: number; rank: number; perCrew?: boolean } | null;
+  /** Own profile with scope=all (design: Me → Overall): summed over all crews, Elo per crew. */
+  overall?: ProfileOverall | null;
   /** Own profile only: the next Christmas edition and the editions you can watch. */
   wrapped: { next: (WrappedRef & { opensAt: string }) | null; open: WrappedRef[] } | null;
 };
 
+export type CrewElo = { crewId: string; name: string; elo: number; rank: number; ranked: number; games: number; eloMonth: number };
+export type ProfileOverall = {
+  crews: number;
+  games: number;
+  wins: number;
+  losses: number;
+  winPct: number;
+  mama: number;
+  bestWinStreak: number;
+  streak: { kind: "W" | "L"; n: number } | null;
+  eloByCrew: CrewElo[];
+};
 export type Rival = { userId: string; name: string; w: number; l: number; n: number; last5: ("W" | "L")[]; mamaMe: number; mamaThem: number };
 export type ProfileExtras = {
   rivals: Rival[];
@@ -266,6 +282,9 @@ export type CrewBadges = {
   rank: number;
   board: { userId: string; name: string; points: number; got: number; best: string | null; me: boolean }[];
 };
+
+/** GET /api/v1/me/badges — your badges over all your crews. */
+export type MyBadges = { badges: Badge[]; got: number; total: number; points: number; crews: number };
 
 export type WrappedEdition = "year" | "xmas";
 export type WrappedRef = { edition: WrappedEdition; year: number };
@@ -315,7 +334,7 @@ export type TournamentFormat = "single_elim" | "double_elim" | "round_robin";
 export type TournamentEntrant = { id: string; seed: number; names: string; playerIds: [string, string] };
 export type TournamentMatch = {
   id: string;
-  bracket: "winners" | "losers" | "grand_final" | "round_robin";
+  bracket: "winners" | "losers" | "grand_final" | "round_robin" | "poule" | "third_place";
   round: number;
   slot: number;
   entrantA: TournamentEntrant | null;
@@ -327,7 +346,7 @@ export type Tournament = {
   id: string;
   name: string;
   format: TournamentFormat;
-  status: "setup" | "active" | "completed";
+  status: "setup" | "active" | "completed" | "paused";
   groupId: string;
   groupName: string;
   winnersRounds: TournamentMatch[][];

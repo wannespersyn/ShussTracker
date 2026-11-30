@@ -7,7 +7,8 @@
  * components/crew/Leaderboard.tsx (Christmas / All-time, players / duos,
  * sort menu, info sheets, invite and add guest); Events is
  * components/events/EventsTab.tsx. Under the leaderboard: the unclaimed
- * guests and (members) leave crew. Pull to refresh.
+ * guests and (members) leave crew. Pull to refresh. Snow at the top in the
+ * Christmas look.
  * ?section=board|feed|sessions|events (&at=<nonce>) opens that section (used by Home).
  *
  * Data: GET /api/v1/crews/{crewId}, GET /api/v1/crews/{crewId}/feed
@@ -22,7 +23,7 @@ import { useCrew } from "@/lib/crew";
 import { format, useT } from "@/lib/i18n";
 import { useQuery } from "@/lib/useQuery";
 import type { CrewDetail, CrewFeed } from "@/api/types";
-import { ErrorState, PressableScale, Skeleton } from "@/components/ui";
+import { ErrorState, PressableScale, Skeleton, Snow } from "@/components/ui";
 import * as Clipboard from "expo-clipboard";
 import { EventsTab } from "@/components/events/EventsTab";
 import { Leaderboard } from "@/components/crew/Leaderboard";
@@ -32,14 +33,17 @@ import { NoCrew } from "@/components/crew/NoCrew";
 import { Feed } from "@/components/crew/Feed";
 import { Sessions } from "@/components/crew/Sessions";
 import { LinkRow } from "@/components/Header";
+import { useTourTarget } from "@/lib/tour";
 import { colors, fonts, goldA, TAB_BAR_SPACE, creamA } from "@/theme";
 
 
 export default function Crew() {
   const { t } = useT();
   const { me, refreshMe } = useAuth();
-  const { crew, crews, version, invalidate } = useCrew();
+  const { crew, version, invalidate } = useCrew();
   const [copied, setCopied] = useState(false);
+  const tourSections = useTourTarget("crew");
+  const tourTitle = useTourTarget("crewTitle");
   const params = useLocalSearchParams<{ section?: string; at?: string; night?: string }>();
   const [section, setSection] = useState<"board" | "feed" | "sessions" | "events">("board");
   const [night, setNight] = useState<string | null>(null);
@@ -81,13 +85,43 @@ export default function Crew() {
     );
   }
   const code = q.data.crew.inviteCode;
-  if ((crews.find((c) => c.id === crew.id)?.members ?? 2) <= 1) {
+  // Only you: no other members (fresh count from this crew, not the cached crew list), no guests and no games yet.
+  const alone = q.data.crew.members <= 1 && q.data.guests.length === 0 && q.data.insights.totalGames === 0;
+  // Crew name/switcher, Pro badge and (admins) the gear to crew settings — also on the empty state.
+  const titleRow = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, zIndex: 4 }}>
+      <View {...(alone ? tourTitle : {})} style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>
+        <CrewSwitcher variant="title" showSingle />
+      </View>
+      {q.data.crew.isPro && (
+        <View style={styles.proBadge}>
+          <Svg width={12} height={12} viewBox="0 0 24 24">
+            <Path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" fill={colors.gold} />
+          </Svg>
+          <Text style={styles.proText}>{t.crew2.pro}</Text>
+        </View>
+      )}
+      {q.data.crew.isAdmin && (
+        <PressableScale
+          onPress={() => router.push({ pathname: "/crews/[id]/manage", params: { id: crew.id } })}
+          accessibilityRole="button"
+          accessibilityLabel={t.crew2.manage}
+          hitSlop={4}
+          style={styles.gear}
+        >
+          <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={colors.cream} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
+            <Circle cx={12} cy={12} r={3} />
+            <Path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </Svg>
+        </PressableScale>
+      )}
+    </View>
+  );
+  if (alone) {
     // Design: EmptyCrew — only you in this crew.
     return (
       <SafeAreaView style={styles.screen} edges={["top"]}>
-        <View style={{ paddingHorizontal: 20, paddingTop: 18 }}>
-          <CrewSwitcher variant="title" showSingle />
-        </View>
+        <View style={{ paddingHorizontal: 20, paddingTop: 18 }}>{titleRow}</View>
         <View style={styles.empty}>
           <View style={styles.emptyIcon}>
             <Svg width={40} height={40} viewBox="0 0 24 24" fill="none" stroke={colors.gold} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
@@ -117,6 +151,18 @@ export default function Crew() {
                 <Text style={styles.shareText}>{t.crew2.shareLink}</Text>
               </PressableScale>
             </>
+          )}
+          <PressableScale
+            onPress={() => router.push({ pathname: "/crews/[id]/add-guest", params: { id: crew.id } })}
+            accessibilityRole="button"
+            style={styles.ghost}
+          >
+            <Text style={styles.ghostText}>{t.crew2.addGuest}</Text>
+          </PressableScale>
+          {q.data.guests.length > 0 && (
+            <View style={{ alignSelf: "stretch", marginTop: 8 }}>
+              <LinkRow label={t.manage.guests} sub={`${q.data.guests.length}`} onPress={() => router.push({ pathname: "/crews/[id]/guests", params: { id: crew.id } })} />
+            </View>
           )}
         </View>
       </SafeAreaView>
@@ -150,6 +196,7 @@ export default function Crew() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
+      <Snow />
       <ScrollView
         contentContainerStyle={styles.content}
         refreshControl={
@@ -160,34 +207,8 @@ export default function Crew() {
           />
         }
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, zIndex: 4 }}>
-          <View style={{ flex: 1, minWidth: 0, alignItems: "flex-start" }}>
-            <CrewSwitcher variant="title" showSingle />
-          </View>
-          {q.data.crew.isPro && (
-            <View style={styles.proBadge}>
-              <Svg width={12} height={12} viewBox="0 0 24 24">
-                <Path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" fill={colors.gold} />
-              </Svg>
-              <Text style={styles.proText}>{t.crew2.pro}</Text>
-            </View>
-          )}
-          {q.data.crew.isAdmin && (
-            <PressableScale
-              onPress={() => router.push({ pathname: "/crews/[id]/manage", params: { id: crew.id } })}
-              accessibilityRole="button"
-              accessibilityLabel={t.crew2.manage}
-              hitSlop={4}
-              style={styles.gear}
-            >
-              <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke={colors.cream} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-                <Circle cx={12} cy={12} r={3} />
-                <Path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-              </Svg>
-            </PressableScale>
-          )}
-        </View>
-        <View style={styles.tabs}>
+        {titleRow}
+        <View {...tourSections} style={styles.tabs}>
           {(["board", "feed", "sessions", "events"] as const).map((id) => (
             <Pressable
               key={id}
@@ -286,6 +307,8 @@ const styles = StyleSheet.create({
   codeText: { flex: 1, fontFamily: fonts.display, fontSize: 26, letterSpacing: 4, color: colors.cream },
   share: { alignSelf: "stretch", height: 52, borderRadius: 14, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center", marginTop: 14 },
   shareText: { fontFamily: fonts.bodyBold, fontSize: 16, color: colors.ink },
+  ghost: { alignSelf: "stretch", height: 52, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center", marginTop: 10 },
+  ghostText: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.cream },
   table: { borderRadius: 18, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line, overflow: "hidden" },
   row: {
     flexDirection: "row",

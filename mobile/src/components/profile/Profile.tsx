@@ -4,7 +4,11 @@
  * A player's profile, built to the design (Me / profiel, tweak "me" or
  * other player): header (yours: title "Me" with the settings gear; someone
  * else's: back, their name), avatar with name, "Playing since" and the
- * rank in the crew; two stat strips (games, W–L, win %, mama · Elo this
+ * rank in the crew; on your own profile with 2+ crews the scope chips
+ * (Overall · each crew): Overall sums everything over your crews, shows
+ * "<n> crews" instead of the rank, Crews instead of Elo in the second strip
+ * and the card "Elo per crew" (tap = pick that crew; same order as the
+ * crew list, favourites first with a star); two stat strips (games, W–L, win %, mama · Elo this
  * month, best streak, best partner); on someone else's profile "You vs …"
  * with Compare (opens Stats with them compared); nemesis and favourite
  * victim with their last five; on yours the head-to-head card (step
@@ -13,16 +17,19 @@
  * Achievements, badge points and rank in the crew → its leaderboard).
  *
  * Exports: Profile
- * Data: a PlayerProfile from GET /api/v1/players/{id}?crewId= (fetched by the caller).
+ * Data: a PlayerProfile from GET /api/v1/players/{id}?crewId=&scope=all (fetched by the caller).
  */
 import { useMemo, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import type { PlayerProfile, Rival, WrappedRef } from "@/api/types";
 import { format, useT } from "@/lib/i18n";
 import { BottomSheet, ListOption } from "@/components/BottomSheet";
 import { colors, fonts, isBeertoss } from "@/theme";
+import { useTourTarget } from "@/lib/tour";
+import { useCrew } from "@/lib/crew";
+import { FavStar } from "@/components/FavStar";
 
 const initials = (n: string) =>
   n
@@ -130,11 +137,19 @@ function Strip({ cells }: { cells: { k: string; v: string | number; tone?: strin
   );
 }
 
-export function Profile({ data, onBack }: { data: PlayerProfile; onBack?: () => void }) {
+type Scope = { value: string; crews: { id: string; name: string }[]; onChange: (v: string) => void };
+
+export function Profile({ data, onBack, scope }: { data: PlayerProfile; onBack?: () => void; scope?: Scope }) {
   const { t, locale } = useT();
   const m = t.me3;
   const { player, stats, crew, extras, badges } = data;
+  const tourHead = useTourTarget("me");
   const me = player.isSelf;
+  const ov = scope?.value === "all" ? (data.overall ?? null) : null;
+  const { isFav } = useCrew();
+  // Elo per crew in the crew list's order (favourites first), crews the list doesn't know last.
+  const order = scope?.crews.map((c) => c.id) ?? [];
+  const eloRows = ov ? [...ov.eloByCrew].sort((a, b) => (order.indexOf(a.crewId) + 1 || 999) - (order.indexOf(b.crewId) + 1 || 999)) : [];
   const name = (player.name ?? t.more.player).trim().split(/\s+/)[0];
   const loc = locale === "nl" ? "nl-BE" : "en-GB";
   const since = extras?.since ? new Intl.DateTimeFormat(loc, { month: "short", year: "numeric" }).format(new Date(extras.since)) : null;
@@ -148,15 +163,17 @@ export function Profile({ data, onBack }: { data: PlayerProfile; onBack?: () => 
   const cur: Rival | undefined = rivals[hi];
   const list = useMemo(() => rivals.map((r, i) => ({ r, i })).filter(({ r }) => !q.trim() || r.name.toLowerCase().includes(q.trim().toLowerCase())), [rivals, q]);
 
+  // Overall: summed over your crews; else the selected crew.
+  const sum = ov ?? stats;
   const top = [
-    { k: m.games, v: stats?.games ?? 0 },
-    { k: m.wl, v: `${stats?.wins ?? 0}–${stats?.losses ?? 0}` },
-    { k: m.winPct, v: `${stats?.winPct ?? 0}%`, tone: colors.gold },
-    { k: m.mama, v: stats?.mama ?? 0, tone: colors.red },
+    { k: m.games, v: sum?.games ?? 0 },
+    { k: m.wl, v: `${sum?.wins ?? 0}–${sum?.losses ?? 0}` },
+    { k: m.winPct, v: `${sum?.winPct ?? 0}%`, tone: colors.gold },
+    { k: m.mama, v: sum?.mama ?? 0, tone: colors.red },
   ];
   const second = [
-    { k: m.elo, v: stats?.elo ?? 1000, s: extras ? format(m.eloMonth, { d: `${extras.eloMonth >= 0 ? "+" : ""}${extras.eloMonth}` }) : undefined },
-    { k: m.bestStreak, v: stats?.bestWinStreak ?? 0, s: format(m.now, { n: stats?.streak?.kind === "W" ? stats.streak.n : 0 }) },
+    ov ? { k: m.crews, v: ov.crews } : { k: m.elo, v: stats?.elo ?? 1000, s: extras ? format(m.eloMonth, { d: `${extras.eloMonth >= 0 ? "+" : ""}${extras.eloMonth}` }) : undefined },
+    { k: m.bestStreak, v: sum?.bestWinStreak ?? 0, s: format(m.now, { n: sum?.streak?.kind === "W" ? sum.streak.n : 0 }) },
     { k: m.bestPartner, v: extras?.bestPartner?.name ?? "—", s: extras?.bestPartner ? format(m.together, { w: extras.bestPartner.w, l: extras.bestPartner.l }) : undefined },
   ];
 
@@ -173,48 +190,105 @@ export function Profile({ data, onBack }: { data: PlayerProfile; onBack?: () => 
 
   return (
     <View style={{ gap: 12 }}>
-      <View style={styles.header}>
-        {me ? (
-          <View style={{ width: 36 }} />
-        ) : (
-          <RoundButton onPress={onBack ?? (() => router.back())} label={t.common.back}>
-            <Back />
-          </RoundButton>
-        )}
-        <Text style={styles.headTitle} numberOfLines={1}>
-          {me ? m.title : name}
-        </Text>
-        {me ? (
-          <RoundButton onPress={() => router.push("/settings")} label={t.settings.title}>
-            <Gear />
-          </RoundButton>
-        ) : (
-          <View style={{ width: 36 }} />
-        )}
+      <View {...(me ? tourHead : {})} style={{ gap: 12 }}>
+        <View style={styles.header}>
+          {me ? (
+            <View style={{ width: 36 }} />
+          ) : (
+            <RoundButton onPress={onBack ?? (() => router.back())} label={t.common.back}>
+              <Back />
+            </RoundButton>
+          )}
+          <Text style={styles.headTitle} numberOfLines={1}>
+            {me ? m.title : name}
+          </Text>
+          {me ? (
+            <RoundButton onPress={() => router.push("/settings")} label={t.settings.title}>
+              <Gear />
+            </RoundButton>
+          ) : (
+            <View style={{ width: 36 }} />
+          )}
+        </View>
+
+        <View style={styles.idRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{initials(player.name ?? "?")}</Text>
+          </View>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={styles.name} numberOfLines={1}>
+              {name}
+            </Text>
+            {since && <Text style={styles.muted13}>{format(m.since, { d: since })}</Text>}
+          </View>
+          {ov ? (
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={styles.rank}>{ov.crews}</Text>
+              <Text style={[styles.muted12, { marginTop: 4 }]}>{m.crewsLower}</Text>
+            </View>
+          ) : crew && stats && stats.games > 0 && (
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={styles.rank}>{`#${stats.rank}`}</Text>
+              <Text style={[styles.muted12, { marginTop: 4 }]} numberOfLines={1}>
+                {format(m.inCrew, { crew: crew.name })}
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
 
-      <View style={styles.idRow}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initials(player.name ?? "?")}</Text>
-        </View>
-        <View style={{ flex: 1, gap: 3 }}>
-          <Text style={styles.name} numberOfLines={1}>
-            {name}
-          </Text>
-          {since && <Text style={styles.muted13}>{format(m.since, { d: since })}</Text>}
-        </View>
-        {crew && stats && stats.games > 0 && (
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={styles.rank}>{`#${stats.rank}`}</Text>
-            <Text style={[styles.muted12, { marginTop: 4 }]} numberOfLines={1}>
-              {format(m.inCrew, { crew: crew.name })}
-            </Text>
-          </View>
-        )}
-      </View>
+      {scope && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel={m.statsScopeA11y} contentContainerStyle={{ gap: 8, paddingHorizontal: 2 }}>
+          {[{ id: "all", name: m.overall }, ...scope.crews].map((c) => {
+            const on = c.id === scope.value;
+            return (
+              <Pressable
+                key={c.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                hitSlop={{ top: 5, bottom: 5 }}
+                onPress={() => scope.onChange(c.id)}
+                style={[styles.scope, on && { backgroundColor: colors.fill }]}
+              >
+                {c.id !== "all" && isFav(c.id) && <FavStar on size={12} color={on ? colors.onFill : colors.soft} />}
+                <Text style={[styles.scopeText, on && { color: colors.onFill }]}>{c.name}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
 
       <Strip cells={top} />
       <Strip cells={second} />
+
+      {ov && ov.eloByCrew.length > 0 && (
+        <View style={styles.eloCard}>
+          <View style={{ flexDirection: "row", alignItems: "baseline", paddingBottom: 6 }}>
+            <Text style={styles.cellKey}>{m.eloPerCrew}</Text>
+            <Text style={[styles.muted12, { marginLeft: "auto", color: colors.dimmer }]}>{m.eloPerCrewHint}</Text>
+          </View>
+          {eloRows.map((e) => (
+            <Pressable key={e.crewId} onPress={() => scope?.onChange(e.crewId)} accessibilityRole="button" style={styles.eloRow}>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  {isFav(e.crewId) && <FavStar on size={13} />}
+                  <Text style={[styles.eloName, { flexShrink: 1 }]} numberOfLines={1}>
+                    {e.name}
+                  </Text>
+                </View>
+                <Text style={styles.muted12}>{format(m.crewRankLine, { r: e.rank, n: e.ranked, g: e.games })}</Text>
+              </View>
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={styles.eloVal}>{e.elo}</Text>
+                <Text style={[styles.muted12, { marginTop: 3, color: e.eloMonth >= 0 ? colors.mint : colors.red }]}>
+                  {format(m.eloMonth, { d: `${e.eloMonth >= 0 ? "+" : "−"}${Math.abs(e.eloMonth)}` })}
+                </Text>
+              </View>
+              <Chevron />
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       {!me && extras?.vsViewer && (
         <View style={styles.vsCard}>
@@ -325,7 +399,10 @@ export function Profile({ data, onBack }: { data: PlayerProfile; onBack?: () => 
         <>
           <Text style={styles.section}>{m.achievements}</Text>
           <View style={styles.rows}>
-            <Pressable onPress={() => router.push({ pathname: "/achievements", params: { userId: player.id, crewId: crew.id } })} style={[styles.row, { borderBottomWidth: 1 }]}>
+            <Pressable
+              onPress={() => router.push({ pathname: "/achievements", params: badges.perCrew ? { userId: player.id, scope: "all" } : { userId: player.id, crewId: crew.id } })}
+              style={[styles.row, { borderBottomWidth: 1 }]}
+            >
               <View style={styles.rowIcon}>
                 <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.soft} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
                   <Path d="M8 4h8v5a4 4 0 0 1-8 0z" />
@@ -349,7 +426,7 @@ export function Profile({ data, onBack }: { data: PlayerProfile; onBack?: () => 
                 </Svg>
               </View>
               <Text style={[styles.rowText, { flex: 1 }]}>{m.badgePoints}</Text>
-              <Text style={styles.rowValue}>{format(m.pointsRank, { p: badges.points, r: badges.rank })}</Text>
+              <Text style={styles.rowValue}>{badges.perCrew ? m.perCrew : format(m.pointsRank, { p: badges.points, r: badges.rank })}</Text>
               <Chevron />
             </Pressable>
           </View>
@@ -416,5 +493,11 @@ const styles = StyleSheet.create({
   rowIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.chip, alignItems: "center", justifyContent: "center" },
   rowText: { fontFamily: fonts.body, fontSize: 15, color: colors.cream },
   rowValue: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
+  scope: { height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: colors.chip, flexDirection: "row", alignItems: "center", gap: 5 },
+  scopeText: { fontFamily: fonts.bodySemi, fontSize: 13, color: colors.soft },
+  eloCard: { paddingTop: 14, paddingHorizontal: 16, paddingBottom: 6, borderRadius: 20, backgroundColor: colors.raised },
+  eloRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, borderTopWidth: 1, borderTopColor: colors.line },
+  eloName: { fontFamily: fonts.bodySemi, fontSize: 15, color: colors.cream },
+  eloVal: { fontFamily: fonts.headBold, fontSize: 22, lineHeight: 24, color: colors.cream, fontVariant: ["tabular-nums"] },
   search: { height: 42, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.deep, color: colors.cream, fontFamily: fonts.body, fontSize: 15 },
 });

@@ -4,7 +4,8 @@
  * The crew switcher (design: Home header): a pill, or the crew's name as
  * the screen title (Crew tab, `variant="title"`). Tapping it opens a menu
  * anchored right under it: "Your crews" with each crew's players and games
- * (the selected one tinted, with a dot), then "Join or start a crew" and "Claim a
+ * (the selected one tinted, with a dot; a star on the right marks it as a
+ * favourite, favourites come first), then "Join or start a crew" and "Claim a
  * guest profile". Picking a crew switches it everywhere. With one crew the
  * pill is hidden unless `showSingle`; the title then is plain text.
  */
@@ -13,12 +14,13 @@ import { Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "r
 import Svg, { Circle, Path } from "react-native-svg";
 import { router } from "expo-router";
 import { useCrew } from "@/lib/crew";
+import { FavStar } from "@/components/FavStar";
 import { format, useT } from "@/lib/i18n";
 import { colors, fonts, goldA, creamA } from "@/theme";
 
 export function CrewSwitcher({ showSingle = false, variant = "pill" }: { showSingle?: boolean; variant?: "pill" | "title" }) {
   const { t } = useT();
-  const { crews, crew, setCrewId } = useCrew();
+  const { crews, crew, setCrewId, isFav, toggleFav } = useCrew();
   const { width: screenW } = useWindowDimensions();
   const anchor = useRef<ComponentRef<typeof Pressable>>(null);
   const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
@@ -74,27 +76,38 @@ export function CrewSwitcher({ showSingle = false, variant = "pill" }: { showSin
             <Text style={styles.menuHead}>{t.crewMenu.yourCrews}</Text>
             {crews.map((c) => {
               const active = c.id === crew.id;
+              const fav = isFav(c.id);
               return (
-                <Pressable
-                  key={c.id}
-                  onPress={() => {
-                    setCrewId(c.id);
-                    close();
-                  }}
-                  accessibilityRole="menuitem"
-                  accessibilityState={{ checked: active }}
-                  style={({ pressed }) => [styles.item, active ? { backgroundColor: goldA(0.1) } : pressed && styles.itemOn]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.itemText, active && { color: colors.gold }]} numberOfLines={1}>
-                      {c.name}
-                    </Text>
-                    <Text style={styles.itemMeta} numberOfLines={1}>
-                      {format(t.crewMenu.crewMeta, { n: c.members, g: c.games })}
-                    </Text>
-                  </View>
-                  <View style={[styles.dot, !active && { backgroundColor: "transparent" }]} />
-                </Pressable>
+                <View key={c.id} style={[styles.itemRow, active && { backgroundColor: goldA(0.1) }]}>
+                  <Pressable
+                    onPress={() => {
+                      setCrewId(c.id);
+                      close();
+                    }}
+                    accessibilityRole="menuitem"
+                    accessibilityState={{ checked: active }}
+                    style={({ pressed }) => [styles.item, !active && pressed && styles.itemOn]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.itemText, active && { color: colors.gold }]} numberOfLines={1}>
+                        {c.name}
+                      </Text>
+                      <Text style={styles.itemMeta} numberOfLines={1}>
+                        {format(t.crewMenu.crewMeta, { n: c.members, g: c.games })}
+                      </Text>
+                    </View>
+                    <View style={[styles.dot, !active && { backgroundColor: "transparent" }]} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => toggleFav(c.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={format(fav ? t.crewMenu.unfav : t.crewMenu.fav, { crew: c.name })}
+                    accessibilityState={{ selected: fav }}
+                    style={styles.star}
+                  >
+                    <FavStar on={fav} />
+                  </Pressable>
+                </View>
               );
             })}
             <View style={styles.divider} />
@@ -154,7 +167,9 @@ const styles = StyleSheet.create({
     elevation: 12,
   },
   menuHead: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 4, fontFamily: fonts.headSemi, fontSize: 12, letterSpacing: 1.7, textTransform: "uppercase", color: colors.muted },
-  item: { height: 46, paddingHorizontal: 10, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 },
+  itemRow: { flexDirection: "row", alignItems: "center", borderRadius: 10 },
+  item: { flex: 1, minWidth: 0, height: 46, paddingLeft: 10, paddingRight: 4, borderRadius: 10, flexDirection: "row", alignItems: "center", gap: 10 },
+  star: { width: 44, height: 46, alignItems: "center", justifyContent: "center" },
   itemOn: { backgroundColor: creamA(0.05) },
   itemText: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.cream },
   itemMeta: { fontFamily: fonts.body, fontSize: 12, color: colors.muted },

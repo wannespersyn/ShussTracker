@@ -11,7 +11,7 @@
  *
  * Exports: Txt, Kicker, Card, Button, Chip, MoveChip, FormDots, FormStrip, Avatar,
  *          StatTile, Segmented, Toggle, CenterState, ErrorState, PressableScale,
- *          BackButton, StepBar, ChoiceCard, XmasHat, Sparkline, Skeleton
+ *          BackButton, StepBar, ChoiceCard, XmasHat, Snow, Sparkline, Skeleton
  */
 import { useEffect, type ReactNode } from "react";
 import {
@@ -25,10 +25,11 @@ import {
   type TextProps,
   type TextStyle,
   type ViewStyle,
+  useWindowDimensions,
 } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
-import { colors, fonts, radius, goldA, withAlpha } from "@/theme";
+import { appearance, colors, fonts, radius, goldA, withAlpha } from "@/theme";
 import { useT } from "@/lib/i18n";
 import type { ApiError } from "@/api/client";
 
@@ -126,6 +127,27 @@ export function XmasHat({ width = 34, style }: { width?: number; style?: StylePr
         <Path d="M30 12.8 C31.6 15.2 33 17.8 33.8 20.4 L29.2 20.9 C29.4 17.8 29.5 15 30 12.8 Z" fill="#A8312A" />
         <Rect x={11} y={19.4} width={24} height={5} rx={2.5} fill="#F3F1EA" transform="rotate(-4 23 21.8)" />
         <Circle cx={37.4} cy={14.4} r={3.3} fill="#F3F1EA" />
+      </Svg>
+    </View>
+  );
+}
+
+/** Snowflakes of the design (cx, cy, r, opacity) in a 390×170 box. */
+const FLAKES: [number, number, number, number][] = [
+  [18, 22, 2.2, 0.55], [52, 64, 1.6, 0.4], [88, 14, 2.6, 0.5], [130, 48, 1.8, 0.35], [170, 20, 2.2, 0.5], [205, 74, 1.5, 0.3], [240, 30, 2.4, 0.45], [280, 58, 1.7, 0.35],
+  [318, 16, 2.2, 0.5], [356, 46, 1.8, 0.4], [36, 110, 1.4, 0.25], [150, 120, 1.6, 0.22], [262, 104, 1.4, 0.22], [372, 96, 1.5, 0.25], [98, 150, 1.3, 0.18], [330, 150, 1.3, 0.18],
+];
+
+/** Snow at the top of the screen in the Christmas look (Home and Crew). Put it first inside the screen so it sits behind the content. */
+export function Snow() {
+  const { width } = useWindowDimensions();
+  if (appearance.theme !== "christmas") return null;
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0 }}>
+      <Svg width={width} height={(width * 170) / 390} viewBox="0 0 390 170">
+        {FLAKES.map(([cx, cy, r, o]) => (
+          <Circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={r} fill="#ffffff" opacity={o} />
+        ))}
       </Svg>
     </View>
   );

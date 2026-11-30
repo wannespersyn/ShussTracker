@@ -5,7 +5,7 @@
  * The check pops with a ring, the title rises in, each player's Elo row
  * slides in one after the other and counts up from the old rating to the
  * new one (800 ms), with a success haptic. Reduce Motion shows the end
- * state straight away. Buttons: rematch (same teams) and new game.
+ * state straight away. Buttons: rematch (same teams) and new game; the ✕ calls onClose.
  *
  * Exports: LogDone, eloDeltas
  */
@@ -62,12 +62,15 @@ export function LogDone({
   rows,
   onRematch,
   onNew,
+  onClose,
 }: {
   winner: string;
   crew: string;
   rows: DoneRow[];
   onRematch?: () => void;
   onNew: () => void;
+  /** The ✕: leave the done screen (Log tab → the crew leaderboard). Falls back to onNew. */
+  onClose?: () => void;
 }) {
   const { t } = useT();
   const reduced = useReducedMotion();
@@ -92,7 +95,7 @@ export function LogDone({
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <PressableScale onPress={onNew} accessibilityRole="button" accessibilityLabel={t.common.close} hitSlop={3} style={styles.close}>
+        <PressableScale onPress={onClose ?? onNew} accessibilityRole="button" accessibilityLabel={t.common.close} hitSlop={3} style={styles.close}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
             <Path d="M6 6l12 12M18 6L6 18" stroke={colors.cream} strokeWidth={2.2} strokeLinecap="round" />
           </Svg>

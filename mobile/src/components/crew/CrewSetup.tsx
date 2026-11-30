@@ -21,6 +21,7 @@ import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { api, apiUrl, ApiError } from "@/api/client";
 import { useAuth } from "@/auth/AuthProvider";
 import { useCrew } from "@/lib/crew";
+import { useTour } from "@/lib/tour";
 import { format, useT } from "@/lib/i18n";
 import { rulesFor, type GameKind, type Ruleset } from "@/lib/rules";
 import { BackButton, Button, Card, ChoiceCard, Kicker, StepBar, Toggle, Txt } from "@/components/ui";
@@ -124,6 +125,7 @@ export function CrewSetup({ onDone, initialView }: { onDone?: (crewId: string) =
   const { t } = useT();
   const { refreshMe } = useAuth();
   const { setCrewId, invalidate } = useCrew();
+  const { requestTour } = useTour();
   const [view, setView] = useState<View_>(initialView ?? "choose");
   const [code, setCode] = useState("");
   const [found, setFound] = useState<{ code: string; crew: Preview } | null>(null);
@@ -163,6 +165,8 @@ export function CrewSetup({ onDone, initialView }: { onDone?: (crewId: string) =
     setCrewId(crewId);
     invalidate();
     onDone?.(crewId);
+    // First crew joined or started on this phone → the first-time tour (lib/tour.tsx).
+    requestTour();
   }
 
   async function join() {

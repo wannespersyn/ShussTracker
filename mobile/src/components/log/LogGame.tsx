@@ -356,6 +356,11 @@ export function LogGame({
           setDone(null);
         }}
         onNew={() => setDone(null)}
+        onClose={() => {
+          // ✕ = done here: back to a fresh flow and over to the leaderboard ("New game" is its own button).
+          setDone(null);
+          router.navigate({ pathname: "/crew", params: { section: "board", at: String(Date.now()) } });
+        }}
       />
     );
   }

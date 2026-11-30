@@ -51,6 +51,7 @@ import { CrewSwitcher } from "@/components/CrewSwitcher";
 import { NoCrew } from "@/components/crew/NoCrew";
 import { ErrorState, PressableScale, Skeleton } from "@/components/ui";
 import { colors, fonts, TAB_BAR_SPACE } from "@/theme";
+import { useTourTarget } from "@/lib/tour";
 
 /** Stats show from this many games in the crew (design: Stats start after 3 games). */
 const MIN_GAMES = 3;
@@ -120,10 +121,11 @@ function StatsLoading() {
 /** Design: Stats – nog te weinig games. */
 function StatsEmpty({ played, title }: { played: number; title: string }) {
   const { t } = useT();
+  const tourHead = useTourTarget("stats");
   const s3 = t.s3;
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
-      <View style={{ paddingHorizontal: 20, paddingTop: 14 }}>
+      <View {...tourHead} style={{ paddingHorizontal: 20, paddingTop: 14 }}>
         <Text style={[styles.title, { fontSize: 32 }]}>{title}</Text>
       </View>
       <View style={styles.emptyWrap}>
@@ -155,6 +157,7 @@ type Sheet = null | "period" | "player" | "cmp" | "lib" | "new" | "del";
 
 function StatsPage({ data, crewId, initialLayout }: { data: StatsExplorerData; crewId: string; initialLayout: StatsLayout | null }) {
   const { t, locale } = useT();
+  const tourHead = useTourTarget("stats");
   const s3 = t.s3;
   const { me } = useAuth();
   const currentUserId = me?.user.id ?? "";
@@ -384,38 +387,40 @@ function StatsPage({ data, crewId, initialLayout }: { data: StatsExplorerData; c
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>
       <View style={styles.top}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{s3.title}</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <CrewSwitcher showSingle />
-            <Pressable
-              onPress={toggleEdit}
-              accessibilityRole="button"
-              accessibilityLabel={s3.editA11y}
-              hitSlop={{ top: 4, bottom: 4 }}
-              style={[styles.editBtn, editing && { backgroundColor: colors.gold, borderColor: colors.gold }]}
-            >
-              <Text style={[styles.editText, editing && { color: colors.ink }]}>{editing ? s3.done : s3.edit}</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.tabs}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 20 }}>
-            {layout.screens.map((sc, i) => {
-              const on = i === index;
-              return (
-                <Pressable key={sc.id} onPress={() => (editing ? setIndex(i) : goTo(i))} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 3, bottom: 3 }} style={[styles.tab, on && { borderBottomColor: colors.gold }]}>
-                  <Text style={[styles.tabText, on && { color: colors.cream, fontFamily: fonts.bodyBold }]}>{sc.name || s3.newScreen}</Text>
-                </Pressable>
-              );
-            })}
-            {layout.screens.length < MAX_SCREENS && (
-              <Pressable onPress={() => setSheet("new")} accessibilityLabel={s3.newScreen} hitSlop={{ top: 3, bottom: 3 }} style={styles.tab}>
-                <Text style={[styles.tabText, { fontSize: 20, fontFamily: fonts.body }]}>+</Text>
+        <View {...tourHead} style={{ gap: 12 }}>
+          <View style={styles.header}>
+            <Text style={styles.title}>{s3.title}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <CrewSwitcher showSingle />
+              <Pressable
+                onPress={toggleEdit}
+                accessibilityRole="button"
+                accessibilityLabel={s3.editA11y}
+                hitSlop={{ top: 4, bottom: 4 }}
+                style={[styles.editBtn, editing && { backgroundColor: colors.gold, borderColor: colors.gold }]}
+              >
+                <Text style={[styles.editText, editing && { color: colors.ink }]}>{editing ? s3.done : s3.edit}</Text>
               </Pressable>
-            )}
-          </ScrollView>
+            </View>
+          </View>
+
+          <View style={styles.tabs}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 20 }}>
+              {layout.screens.map((sc, i) => {
+                const on = i === index;
+                return (
+                  <Pressable key={sc.id} onPress={() => (editing ? setIndex(i) : goTo(i))} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 3, bottom: 3 }} style={[styles.tab, on && { borderBottomColor: colors.gold }]}>
+                    <Text style={[styles.tabText, on && { color: colors.cream, fontFamily: fonts.bodyBold }]}>{sc.name || s3.newScreen}</Text>
+                  </Pressable>
+                );
+              })}
+              {layout.screens.length < MAX_SCREENS && (
+                <Pressable onPress={() => setSheet("new")} accessibilityLabel={s3.newScreen} hitSlop={{ top: 3, bottom: 3 }} style={styles.tab}>
+                  <Text style={[styles.tabText, { fontSize: 20, fontFamily: fonts.body }]}>+</Text>
+                </Pressable>
+              )}
+            </ScrollView>
+          </View>
         </View>
 
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
