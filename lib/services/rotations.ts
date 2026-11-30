@@ -25,7 +25,7 @@ import { requireCrewPro } from "@/lib/db/pro";
 import { gamePhotoUrls, removeGamePhotos } from "@/lib/services/games";
 import { notifyGameLogged } from "@/lib/notify";
 import type { MatGameLog } from "@/lib/mat";
-import type { RotationMode } from "@/lib/rotation";
+import type { RotationMode, SitOuts, TiebreakKey } from "@/lib/rotation";
 
 async function crewMemberIds(groupId: string) {
   const members = await db.query.groupMembers.findMany({ where: eq(groupMembers.groupId, groupId), columns: { userId: true } });
@@ -49,7 +49,7 @@ async function requireOrganizer(rotationId: string, userId: string) {
 
 export async function createRotationAs(
   userId: string,
-  input: { groupId: string; name: string; mode: RotationMode; playerIds: string[]; mats: number; rounds: number },
+  input: { groupId: string; name: string; mode: RotationMode; playerIds: string[]; mats: number; rounds: number; sitOuts?: SitOuts; tiebreaks?: TiebreakKey[] },
 ): Promise<string> {
   await requireGroupMember(userId, input.groupId);
   await requireCrewPro(input.groupId, "tournaments");

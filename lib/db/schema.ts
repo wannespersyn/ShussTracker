@@ -1,3 +1,12 @@
+/**
+ * Database schema (Drizzle, Neon Postgres)
+ *
+ * Every table and enum of Shussapp: auth, crews ("group"), games and shots,
+ * tournaments (poules + knock-out) and rotations (Americano / Mexicano),
+ * stats layouts, push, feedback, billing and camera mode.
+ *
+ * Notes: change a table here, then `npm run db:generate` + `db:migrate` on the Mac.
+ */
 import {
   pgTable,
   pgEnum,
@@ -346,8 +355,22 @@ export const gameReactions = pgTable(
  * every existing stat), just linked back onto the match.
  * --------------------------------------------------------------------- */
 
-export const tournamentStatusEnum = pgEnum("tournament_status", ["setup", "active", "completed"]);
-export const tournamentFormatEnum = pgEnum("tournament_format", ["single_elim", "double_elim", "round_robin"]);
+export const tournamentStatusEnum = pgEnum("tournament_status", ["setup", "active", "completed", "paused"]);
+// `poules_ko` = poules (round robin per poule), then a knock-out. `double_elim`
+// stays for old tournaments but is no longer offered in the v2 UI.
+export const tournamentFormatEnum = pgEnum("tournament_format", ["single_elim", "double_elim", "round_robin", "poules_ko"]);
+/** How matches go to the mats: whole rounds at once, or each match as soon as a mat and both teams are free. */
+export const tournamentPlanningEnum = pgEnum("tournament_planning", ["fixed_rounds", "next_free_mat"]);
+export const tournamentRankByEnum = pgEnum("tournament_rank_by", ["wins", "points"]);
+export const tournamentScoreEntryEnum = pgEnum("tournament_score_entry", ["organisers", "players", "everyone"]);
+export const tournamentShotLoggingEnum = pgEnum("tournament_shot_logging", ["off", "optional", "required"]);
+export const tournamentTeamNamesEnum = pgEnum("tournament_team_names", ["off", "organisers", "teams"]);
+export const tournamentOrganiserRoleEnum = pgEnum("tournament_organiser_role", ["owner", "co"]);
+/** queued → called (sent to a mat) → playing → entered (result in, waiting for the other team) → confirmed. */
+export const tournamentMatchStatusEnum = pgEnum("tournament_match_status", ["queued", "called", "playing", "entered", "confirmed"]);
+
+/** Tournament-only house rules (start from the crew's rules, changeable per tournament). */
+export type TournamentRules = { joker: boolean; adFundumAfter: number | null; extraThrowFromBox: boolean };
 
 export const tournaments = pgTable("tournament", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -357,11 +380,52 @@ export const tournaments = pgTable("tournament", {
   name: text("name").notNull(),
   format: tournamentFormatEnum("format").notNull().default("single_elim"),
   status: tournamentStatusEnum("status").notNull().default("setup"),
+  // --- v2 settings (all chosen by the organiser) ---
+  mats: integer("mats").notNull().default(1),
+  planning: tournamentPlanningEnum("planning").notNull().default("next_free_mat"),
+  pouleCount: integer("poule_count"),
+  teamsThrough: integer("teams_through").notNull().default(2),
+  thirdPlace: boolean("third_place").notNull().default(true),
+  finalBestOf: integer("final_best_of").notNull().default(1),
+  rankBy: tournamentRankByEnum("rank_by").notNull().default("wins"),
+  pointsWin: integer("points_win").notNull().default(3),
+  pointsLoss: integer("points_loss").notNull().default(0),
+  mamaBonus: boolean("mama_bonus").notNull().default(true),
+  mamaBonusMax: integer("mama_bonus_max").notNull().default(2),
+  // Comma list of "h2h" | "mamas" | "played" (see lib/tournament/standings.ts).
+  tiebreaks: text("tiebreaks").notNull().default("h2h,mamas,played"),
+  // DB default "everyone" keeps pre-v2 tournaments as they were (no confirmation);
+  // new tournaments get DEFAULT_SETTINGS from lib/tournament/settings.ts ("players").
+  scoreEntry: tournamentScoreEntryEnum("score_entry").notNull().default("everyone"),
+  shotLogging: tournamentShotLoggingEnum("shot_logging").notNull().default("optional"),
+  teamNames: tournamentTeamNamesEnum("team_names").notNull().default("organisers"),
+  rules: jsonb("rules").$type<TournamentRules>(),
+  timeLimitMin: integer("time_limit_min"),
+  // Null = no public link.
+  publicSlug: text("public_slug").unique(),
+  countsForElo: boolean("counts_for_elo").notNull().default(true),
+  // Seconds per TV view; null = the TV doesn't rotate.
+  tvRotateSec: integer("tv_rotate_sec").default(20),
+  pausedAt: timestamp("paused_at"),
   createdBy: uuid("created_by")
     .notNull()
     .references(() => users.id),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+/** A poule (group) of a `poules_ko` tournament; label "A", "B", … */
+export const tournamentPoules = pgTable(
+  "tournament_poule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tournamentId: uuid("tournament_id")
+      .notNull()
+      .references(() => tournaments.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    sort: integer("sort").notNull().default(0),
+  },
+  (t) => [unique().on(t.tournamentId, t.label)],
+);
 
 // A fixed duo for the life of the tournament — distinct from gameTeams,
 // which exist per played game. Formed manually or via Chwazi at creation.
@@ -371,6 +435,11 @@ export const tournamentEntrants = pgTable("tournament_entrant", {
     .notNull()
     .references(() => tournaments.id, { onDelete: "cascade" }),
   seed: integer("seed").notNull(),
+  // Optional team name, shown instead of the players (who may set it: tournament.teamNames).
+  name: text("name"),
+  pouleId: uuid("poule_id").references(() => tournamentPoules.id, { onDelete: "set null" }),
+  // Order inside the poule (drag in the teams admin).
+  sort: integer("sort").notNull().default(0),
   player1Id: uuid("player1_id")
     .notNull()
     .references(() => users.id),
@@ -379,7 +448,7 @@ export const tournamentEntrants = pgTable("tournament_entrant", {
     .references(() => users.id),
 });
 
-export const tournamentBracketEnum = pgEnum("tournament_bracket", ["winners", "losers", "grand_final", "round_robin"]);
+export const tournamentBracketEnum = pgEnum("tournament_bracket", ["winners", "losers", "grand_final", "round_robin", "poule", "third_place"]);
 export const tournamentMatchSlotEnum = pgEnum("tournament_match_slot", ["a", "b"]);
 
 // A bracket/schedule slot. `bracket` distinguishes a double-elim match's
@@ -421,8 +490,75 @@ export const tournamentMatches = pgTable(
       onDelete: "set null",
     }),
     loserNextSlot: tournamentMatchSlotEnum("loser_next_slot"),
+    // --- v2: poules, mats and the queue ---
+    pouleId: uuid("poule_id").references(() => tournamentPoules.id, { onDelete: "cascade" }),
+    status: tournamentMatchStatusEnum("status").notNull().default("queued"),
+    mat: integer("mat"),
+    // Order in the queue (drag in the schedule admin); null once on a mat.
+    queuePos: integer("queue_pos"),
+    calledAt: timestamp("called_at"),
+    startedAt: timestamp("started_at"),
+    endedAt: timestamp("ended_at"),
+    // Mamas each team scored, kept on the match (a mat-logged game counts its
+    // mamas from the throws, not from shots) — what the standings use.
+    mamasA: integer("mamas_a").notNull().default(0),
+    mamasB: integer("mamas_b").notNull().default(0),
+    enteredBy: uuid("entered_by").references(() => users.id, { onDelete: "set null" }),
+    confirmedBy: uuid("confirmed_by").references(() => users.id, { onDelete: "set null" }),
   },
   (t) => [unique().on(t.tournamentId, t.bracket, t.round, t.slot)],
+);
+
+/** Every change to an entered result ("Edits are logged"). */
+export const tournamentMatchEdits = pgTable("tournament_match_edit", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  matchId: uuid("match_id")
+    .notNull()
+    .references(() => tournamentMatches.id, { onDelete: "cascade" }),
+  by: uuid("by").references(() => users.id, { onDelete: "set null" }),
+  at: timestamp("at").notNull().defaultNow(),
+  before: jsonb("before"),
+  after: jsonb("after"),
+});
+
+/** Who runs the tournament: the creator (owner) and co-organisers. */
+export const tournamentOrganisers = pgTable(
+  "tournament_organiser",
+  {
+    tournamentId: uuid("tournament_id")
+      .notNull()
+      .references(() => tournaments.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: tournamentOrganiserRoleEnum("role").notNull().default("co"),
+  },
+  (t) => [primaryKey({ columns: [t.tournamentId, t.userId] })],
+);
+
+/** A planned break: no match is called between `startsAt` and `startsAt + durationMin`. */
+export const tournamentBreaks = pgTable("tournament_break", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tournamentId: uuid("tournament_id")
+    .notNull()
+    .references(() => tournaments.id, { onDelete: "cascade" }),
+  startsAt: timestamp("starts_at").notNull(),
+  durationMin: integer("duration_min").notNull(),
+});
+
+/** Teams a user follows as a spectator ("Only for you"), with optional push. */
+export const tournamentFollows = pgTable(
+  "tournament_follow",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    entrantId: uuid("entrant_id")
+      .notNull()
+      .references(() => tournamentEntrants.id, { onDelete: "cascade" }),
+    notify: boolean("notify").notNull().default(true),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.entrantId] })],
 );
 
 /* -----------------------------------------------------------------------
@@ -433,6 +569,8 @@ export const tournamentMatches = pgTable(
  * --------------------------------------------------------------------- */
 
 export const rotationModeEnum = pgEnum("rotation_mode", ["americano", "mexicano"]);
+/** Who sits out a round: spread evenly (fewest byes first) or drawn at random. */
+export const rotationSitOutsEnum = pgEnum("rotation_sit_outs", ["even", "random"]);
 
 export const rotations = pgTable("rotation", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -445,8 +583,12 @@ export const rotations = pgTable("rotation", {
   mats: integer("mats").notNull().default(1),
   // Planned rounds (Americano: all generated up front; Mexicano: the cap).
   rounds: integer("rounds").notNull(),
-  // Standings order after win %: comma list of "wins" | "mama" | "elo" | "pct".
-  tiebreaks: text("tiebreaks").notNull().default("pct,wins,mama,elo"),
+  // Standings order: comma list of "wins" | "pct" | "played" | "h2h" | "mama" | "sips" | "elo"
+  // (lib/rotation.ts). v2 default: most wins, then fewest played, head to head, mamas.
+  tiebreaks: text("tiebreaks").notNull().default("wins,played,h2h,mama"),
+  sitOuts: rotationSitOutsEnum("sit_outs").notNull().default("even"),
+  // Set when the organiser ended it before the last round ("End early").
+  endedEarlyAt: timestamp("ended_early_at"),
   status: tournamentStatusEnum("status").notNull().default("active"),
   createdBy: uuid("created_by")
     .notNull()
@@ -519,6 +661,8 @@ export const pushSubscriptions = pgTable("push_subscription", {
   auth: text("auth").notNull(),
   /** UI language of the device that subscribed — pushes are written in it. */
   locale: text("locale").notNull().default("en"),
+  /** Kinds turned off for this browser (same as app_push_token.muted). */
+  muted: text("muted").array().notNull().default(sql`'{crew}'::text[]`),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -532,7 +676,34 @@ export const appPushTokens = pgTable("app_push_token", {
   token: text("token").notNull().unique(),
   platform: text("platform").notNull(),
   locale: text("locale").notNull().default("en"),
+  /** Notification kinds turned off on this device (lib/push.ts PushKind).
+   * Design: Crew news starts off, the other four on. */
+  muted: text("muted").array().notNull().default(sql`'{crew}'::text[]`),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** Badges a user has already been told about, per crew — badges are
+ * computed live (lib/db/badges.ts), so this is how a push knows one is new. */
+export const userBadges = pgTable(
+  "user_badge",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    groupId: uuid("group_id")
+      .notNull()
+      .references(() => groups.id, { onDelete: "cascade" }),
+    badgeId: text("badge_id").notNull(),
+    unlockedAt: timestamp("unlocked_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.groupId, t.badgeId] })],
+);
+
+/** One row per once-only broadcast (season start, Wrapped ready), so a
+ * cron that runs twice never sends twice. */
+export const pushSent = pgTable("push_sent", {
+  key: text("key").primaryKey(),
+  sentAt: timestamp("sent_at").notNull().defaultNow(),
 });
 
 export const feedbackTypeEnum = pgEnum("feedback_type", ["bug", "idea", "other"]);

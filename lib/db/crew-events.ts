@@ -3,10 +3,12 @@
  *
  * One list of a crew's tournaments of both kinds — fixed-duo brackets and
  * Americano / Mexicano rotations — newest first, with who won the finished
- * ones. Used by the crew page and the crew's tournaments page.
+ * ones (live tournaments also carry their progress for the Events hub).
+ * Used by the crew page and the crew's tournaments page.
  */
 import { getGroupTournaments, getTournament, type TournamentFormat } from "@/lib/db/tournaments";
 import { getGroupRotations, getRotation } from "@/lib/db/rotations";
+import { getTournamentLive } from "@/lib/db/tournament-live";
 import type { RotationMode } from "@/lib/rotation";
 
 export type CrewEvent = {
@@ -20,6 +22,8 @@ export type CrewEvent = {
   /** Winner's name(s) once it's finished. */
   champion: string | null;
   players: number;
+  /** Live tournaments only (Events hub card): "Tournament · 10 mats", "Poules · 18 of 40 played · 20 teams". */
+  progress?: { mats: number; teams: number; played: number; total: number; stage: "poules" | "knockout" | "bracket" | "finished" };
 };
 
 const first = (n: string | null | undefined) => (n ?? "").trim().split(/\s+/)[0] || "—";
@@ -38,6 +42,7 @@ export async function getCrewEvents(groupId: string, opts: { limit?: number } = 
       if (e.kind === "bracket") {
         const t = await getTournament(e.id);
         if (!t) return null;
+        const live = t.status !== "completed" ? await getTournamentLive(t.id, null) : null;
         return {
           kind: "bracket",
           id: t.id,
@@ -54,6 +59,7 @@ export async function getCrewEvents(groupId: string, opts: { limit?: number } = 
                 .flatMap((m) => [m.entrantA?.id, m.entrantB?.id])
                 .filter(Boolean),
             ).size * 2,
+          ...(live ? { progress: { mats: live.stats.mats, teams: live.teams.length, played: live.stats.played, total: live.stats.total, stage: live.stage } } : {}),
         };
       }
       const r = await getRotation(e.id);

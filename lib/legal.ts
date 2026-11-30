@@ -3,10 +3,10 @@
  * these in before the store submission (Apple and Google both link to the
  * privacy page). */
 export const LEGAL = {
-  controller: "[COMPANY NAME] BV",
+  controller: "CONNECTNOW BV",
   companyNumber: "[KBO NUMBER]",
   vat: "[VAT NUMBER]",
-  address: "[ADDRESS]",
+  address: "Hellichtstraat 41, Rotselaar 3110, Belgium",
   email: "privacy@shussapp.be",
   supportEmail: "support@shussapp.be",
   updated: "2026-11-26",

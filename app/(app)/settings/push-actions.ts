@@ -8,7 +8,7 @@ export async function subscribePushAction(sub: { endpoint: string; keys: { p256d
   const userId = await requireUserId();
   if (!sub?.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) return { ok: false };
   await savePushSubscription(userId, { endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, locale: await getLocale() });
-  await sendPush([userId], (t) => ({ title: t.push.onTitle, body: t.push.onBody, url: "/settings" }));
+  await sendPush([userId], "games", (t) => ({ title: t.push.onTitle, body: t.push.onBody, url: "/settings" }));
   return { ok: true };
 }
 

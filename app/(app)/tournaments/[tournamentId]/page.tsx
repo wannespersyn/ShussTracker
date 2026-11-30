@@ -63,7 +63,7 @@ export default async function TournamentPage({ params }: Readonly<{ params: Prom
           <h1 className="font-display font-extrabold text-[22px] tracking-[0.04em] uppercase truncate">{tournament.name}</h1>
           <span className="font-body text-xs text-muted truncate">
             {format(T.meta, {
-              format: { single_elim: T.formatSingle, double_elim: T.formatDouble, round_robin: T.formatRobin }[tournament.format],
+              format: { single_elim: T.formatSingle, double_elim: T.formatDouble, round_robin: T.formatRobin, poules_ko: T.formatPoules }[tournament.format],
               n: entrantCount,
               crew: tournament.groupName,
             })}

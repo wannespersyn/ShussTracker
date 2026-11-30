@@ -6,21 +6,32 @@
  * service. Each device remembers its UI language, so pass a builder
  * `(t) => payload` to have every push written in the receiver's language.
  *
- * Exports: sendPush, PushPayload, pushPublicKey, save/removePushSubscription,
- *          saveAppPushToken, removeAppPushToken, setPushLocale
+ * Every push has a kind (the 5 switches of Notification settings); a device
+ * that muted that kind is skipped. In the app a push carries a category
+ * (action buttons, registered in mobile/src/lib/push.ts) and, on Android,
+ * an optional image (badge art). iOS shows no image (no service extension).
+ *
+ * Exports: sendPush, PushPayload, PushKind, PUSH_KINDS, pushPublicKey,
+ *          save/removePushSubscription, saveAppPushToken, removeAppPushToken,
+ *          getAppPushMuted, setAppPushMuted, setPushLocale
  * Env: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT (web; without them
  *      web sends are skipped), EXPO_ACCESS_TOKEN (optional, for Expo's
  *      enhanced push security).
  * Notes: dead endpoints/tokens are pruned when a send reports them gone.
  */
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, not, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appPushTokens, pushSubscriptions } from "@/lib/db/schema";
 import { getDictionary, type Dictionary } from "@/lib/i18n";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/config";
 
-export type PushPayload = { title: string; body: string; url: string; tag?: string };
-type PayloadInput = PushPayload | ((t: Dictionary) => PushPayload);
+export const PUSH_KINDS = ["badges", "games", "tournaments", "crew", "wrapped"] as const;
+export type PushKind = (typeof PUSH_KINDS)[number];
+/** Action-button sets in the app (design PushNotifications: one action, two for badges). */
+export type PushCategory = "badge" | "tournament" | "game" | "crew" | "season" | "wrapped";
+
+export type PushPayload = { title: string; body: string; url: string; tag?: string; category?: PushCategory; image?: string };
+type PayloadInput = PushPayload | ((t: Dictionary, locale: Locale) => PushPayload);
 
 export const pushPublicKey = () => process.env.VAPID_PUBLIC_KEY ?? null;
 
@@ -28,23 +39,27 @@ function payloadFor(input: PayloadInput) {
   const cache = new Map<Locale, PushPayload>();
   return (raw: string): PushPayload => {
     const locale = isLocale(raw) ? raw : DEFAULT_LOCALE;
-    if (!cache.has(locale)) cache.set(locale, typeof input === "function" ? input(getDictionary(locale)) : input);
+    if (!cache.has(locale)) cache.set(locale, typeof input === "function" ? input(getDictionary(locale), locale) : input);
     return cache.get(locale)!;
   };
 }
 
-export async function sendPush(userIds: string[], payload: PayloadInput) {
+/** `kind` decides which devices get it (muted kinds are skipped); the
+ * builder may still be called per locale. */
+export async function sendPush(userIds: string[], kind: PushKind, payload: PayloadInput) {
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return;
   const forLocale = payloadFor(payload);
-  await Promise.all([sendWeb(ids, forLocale), sendExpo(ids, forLocale)]);
+  await Promise.all([sendWeb(ids, kind, forLocale), sendExpo(ids, kind, forLocale)]);
 }
 
-async function sendWeb(userIds: string[], forLocale: (locale: string) => PushPayload) {
+const notMuted = (col: typeof appPushTokens.muted | typeof pushSubscriptions.muted, kind: PushKind) => not(sql`${kind} = any(${col})`);
+
+async function sendWeb(userIds: string[], kind: PushKind, forLocale: (locale: string) => PushPayload) {
   const pub = process.env.VAPID_PUBLIC_KEY;
   const priv = process.env.VAPID_PRIVATE_KEY;
   if (!pub || !priv) return;
-  const subs = await db.query.pushSubscriptions.findMany({ where: inArray(pushSubscriptions.userId, userIds) });
+  const subs = await db.query.pushSubscriptions.findMany({ where: and(inArray(pushSubscriptions.userId, userIds), notMuted(pushSubscriptions.muted, kind)) });
   if (subs.length === 0) return;
   const webpush = (await import("web-push")).default;
   webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? "mailto:admin@shussapp.app", pub, priv);
@@ -65,13 +80,24 @@ async function sendWeb(userIds: string[], forLocale: (locale: string) => PushPay
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 
-async function sendExpo(userIds: string[], forLocale: (locale: string) => PushPayload) {
-  const tokens = await db.query.appPushTokens.findMany({ where: inArray(appPushTokens.userId, userIds) });
+async function sendExpo(userIds: string[], kind: PushKind, forLocale: (locale: string) => PushPayload) {
+  const tokens = await db.query.appPushTokens.findMany({ where: and(inArray(appPushTokens.userId, userIds), notMuted(appPushTokens.muted, kind)) });
   if (tokens.length === 0) return;
 
   const messages = tokens.map((t) => {
     const p = forLocale(t.locale);
-    return { to: t.token, title: p.title, body: p.body, data: { url: p.url }, sound: "default", ...(p.tag ? { threadId: p.tag } : {}) };
+    return {
+      to: t.token,
+      title: p.title,
+      body: p.body,
+      data: { url: p.url, kind },
+      sound: "default",
+      channelId: "default",
+      ...(p.tag ? { threadId: p.tag } : {}),
+      ...(p.category ? { categoryId: p.category } : {}),
+      // Android shows the picture when expanded; iOS ignores it without a service extension.
+      ...(p.image && t.platform === "android" ? { richContent: { image: p.image } } : {}),
+    };
   });
   const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
   if (process.env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
@@ -116,6 +142,19 @@ export async function saveAppPushToken(userId: string, token: string, platform: 
 export async function removeAppPushToken(userId: string, token: string) {
   const row = await db.query.appPushTokens.findFirst({ where: eq(appPushTokens.token, token), columns: { userId: true } });
   if (row?.userId === userId) await db.delete(appPushTokens).where(eq(appPushTokens.token, token));
+}
+
+/** Kinds this device muted (null = unknown token or someone else's). */
+export async function getAppPushMuted(userId: string, token: string): Promise<PushKind[] | null> {
+  const row = await db.query.appPushTokens.findFirst({ where: eq(appPushTokens.token, token), columns: { userId: true, muted: true } });
+  return row?.userId === userId ? row.muted.filter((k): k is PushKind => (PUSH_KINDS as readonly string[]).includes(k)) : null;
+}
+
+export async function setAppPushMuted(userId: string, token: string, muted: PushKind[]) {
+  await db
+    .update(appPushTokens)
+    .set({ muted: [...new Set(muted)] })
+    .where(and(eq(appPushTokens.token, token), eq(appPushTokens.userId, userId)));
 }
 
 /** Follows a language switch to all of the user's devices (web and app). */

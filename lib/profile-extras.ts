@@ -7,8 +7,9 @@
  * the best partner, the record against the viewer and as a duo with
  * them, the first game and the Elo change this month.
  *
- * Exports: Rival, ProfileExtras, profileExtras
- * Notes: pure, over one crew's history (lib/insights.ts shapes).
+ * Exports: Rival, ProfileExtras, profileExtras, resultFor, eloThisMonth
+ * Notes: pure, over one crew's history (lib/insights.ts shapes) or several
+ * crews' histories merged (lib/profile-overall.ts, Me → Overall).
  */
 import { firstName, type CrewInsights, type InsightGame } from "@/lib/insights";
 
@@ -33,7 +34,23 @@ function winners(g: InsightGame) {
   return { ranked, best };
 }
 
-export function profileExtras(games: InsightGame[], insights: CrewInsights, userId: string, viewerId: string, now: Date): ProfileExtras {
+/** This player's result in a ranked game: W, L, or null when they didn't play or it has no result. */
+export function resultFor(g: InsightGame, userId: string): "W" | "L" | null {
+  const r = winners(g);
+  const mine = r?.ranked.find((t) => t.players.some((p) => p.id === userId));
+  return r && mine ? (mine.rank === r.best ? "W" : "L") : null;
+}
+
+/** Elo change this calendar month (Brussels month of each game). */
+export function eloThisMonth(games: InsightGame[], gameElo: CrewInsights["gameElo"], userId: string, now: Date): number {
+  const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels", year: "numeric", month: "2-digit" });
+  const thisMonth = month.format(now);
+  let d = 0;
+  for (const g of games) if (month.format(g.playedAt) === thisMonth) d += gameElo[g.id]?.[userId] ?? 0;
+  return Math.round(d);
+}
+
+export function profileExtras(games: InsightGame[], insights: Pick<CrewInsights, "duos" | "gameElo">, userId: string, viewerId: string, now: Date): ProfileExtras {
   const sorted = [...games].sort((a, b) => a.playedAt.getTime() - b.playedAt.getTime());
   const per = new Map<string, Rival & { res: ("W" | "L")[] }>();
   const vs = { w: 0, l: 0 };
@@ -84,11 +101,6 @@ export function profileExtras(games: InsightGame[], insights: CrewInsights, user
     .sort((a, b) => b.wins - a.wins || b.winPct - a.winPct)[0];
   const partner = duo ? (duo.a.id === userId ? duo.b : duo.a) : null;
 
-  // Elo change this calendar month (Brussels month of each game).
-  const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels", year: "numeric", month: "2-digit" });
-  const thisMonth = month.format(now);
-  let eloMonth = 0;
-  for (const g of sorted) if (month.format(g.playedAt) === thisMonth) eloMonth += insights.gameElo[g.id]?.[userId] ?? 0;
 
   return {
     rivals,
@@ -97,6 +109,6 @@ export function profileExtras(games: InsightGame[], insights: CrewInsights, user
     bestPartner: duo && partner ? { userId: partner.id, name: firstName(partner.name), w: duo.wins, l: duo.losses } : null,
     vsViewer: viewerId !== userId ? { ...vs, together } : null,
     since: since ? since.toISOString() : null,
-    eloMonth: Math.round(eloMonth),
+    eloMonth: eloThisMonth(sorted, insights.gameElo, userId, now),
   };
 }

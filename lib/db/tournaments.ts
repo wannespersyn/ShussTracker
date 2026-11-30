@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { runAtomic } from "@/lib/db/batch";
 import { tournaments, tournamentEntrants, tournamentMatches } from "@/lib/db/schema";
 
-export type TournamentFormat = "single_elim" | "double_elim" | "round_robin";
+export type TournamentFormat = "single_elim" | "double_elim" | "round_robin" | "poules_ko";
+export type TournamentStatus = "setup" | "active" | "completed" | "paused";
+export type TournamentBracket = "winners" | "losers" | "grand_final" | "round_robin" | "poule" | "third_place";
 
 function bracketSizeFor(n: number): { size: number; rounds: number } {
   let size = 1;
@@ -37,7 +39,7 @@ function seedOrder(size: number): number[] {
 type MatchInsert = {
   id: string;
   tournamentId: string;
-  bracket: "winners" | "losers" | "grand_final" | "round_robin";
+  bracket: TournamentBracket;
   round: number;
   slot: number;
   entrantAId: string | null;
@@ -239,7 +241,7 @@ export type TournamentSummary = {
   id: string;
   name: string;
   format: TournamentFormat;
-  status: "setup" | "active" | "completed";
+  status: TournamentStatus;
   createdAt: Date;
 };
 
@@ -364,7 +366,7 @@ function buildRoundRobinSchedule(tournamentId: string, entrantIds: string[]): Ma
 export type TournamentEntrantView = { id: string; seed: number; names: string; playerIds: [string, string] };
 export type TournamentMatchView = {
   id: string;
-  bracket: "winners" | "losers" | "grand_final" | "round_robin";
+  bracket: TournamentBracket;
   round: number;
   slot: number;
   entrantA: TournamentEntrantView | null;
@@ -376,7 +378,7 @@ export type TournamentDetail = {
   id: string;
   name: string;
   format: TournamentFormat;
-  status: "setup" | "active" | "completed";
+  status: TournamentStatus;
   groupId: string;
   groupName: string;
   /** Single-elim: the whole bracket. Double-elim: the winners side only. */
@@ -489,18 +491,26 @@ export async function getTournament(tournamentId: string): Promise<TournamentDet
   };
 }
 
-/** Records a played match's result and propagates the winner (and, for
- * double-elim, the loser) into whichever match its pointers name — or
- * marks the tournament complete, either because this was a decisive match
- * with nowhere further to send its winner (single/double-elim) or because
- * it was round-robin's last unplayed match. */
+/** Records a played match's result and propagates it (see
+ * `propagateMatchResult`). The pre-v2 one-step flow: no confirmation. */
 export async function recordMatchResult(matchId: string, gameId: string, winnerEntrantId: string): Promise<void> {
-  const match = await db.query.tournamentMatches.findFirst({ where: eq(tournamentMatches.id, matchId) });
-  if (!match) throw new Error("Match not found");
+  await db
+    .update(tournamentMatches)
+    .set({ gameId, winnerEntrantId, status: "confirmed", endedAt: new Date() })
+    .where(eq(tournamentMatches.id, matchId));
+  await propagateMatchResult(matchId);
+}
 
+/** Moves a decided match's winner (and, for double-elim and the third-place
+ * match, the loser) into whichever match its pointers name, then marks the
+ * tournament complete when nothing is left to play: round robin when every
+ * match has a winner, poules + knock-out when every knock-out match has one
+ * (poule matches never complete it), other brackets at the decisive match. */
+export async function propagateMatchResult(matchId: string): Promise<void> {
+  const match = await db.query.tournamentMatches.findFirst({ where: eq(tournamentMatches.id, matchId), with: { tournament: true } });
+  if (!match || !match.winnerEntrantId) throw new Error("Match not found or not decided");
+  const winnerEntrantId = match.winnerEntrantId;
   const loserEntrantId = match.entrantAId === winnerEntrantId ? match.entrantBId : match.entrantAId;
-
-  await db.update(tournamentMatches).set({ gameId, winnerEntrantId }).where(eq(tournamentMatches.id, matchId));
 
   if (match.winnerNextMatchId) {
     const field = match.winnerNextSlot === "a" ? "entrantAId" : "entrantBId";
@@ -517,15 +527,13 @@ export async function recordMatchResult(matchId: string, gameId: string, winnerE
       .where(eq(tournamentMatches.id, match.loserNextMatchId));
   }
 
-  if (match.bracket === "round_robin") {
-    const siblings = await db.query.tournamentMatches.findMany({
-      where: and(eq(tournamentMatches.tournamentId, match.tournamentId), eq(tournamentMatches.bracket, "round_robin")),
-    });
-    const allPlayed = siblings.every((m) => m.id === match.id || m.winnerEntrantId !== null);
-    if (allPlayed) {
-      await db.update(tournaments).set({ status: "completed" }).where(eq(tournaments.id, match.tournamentId));
-    }
+  if (match.bracket === "poule") return;
+  const complete = () => db.update(tournaments).set({ status: "completed" }).where(eq(tournaments.id, match.tournamentId));
+  if (match.tournament.format === "poules_ko" || match.bracket === "round_robin") {
+    const siblings = await db.query.tournamentMatches.findMany({ where: eq(tournamentMatches.tournamentId, match.tournamentId) });
+    const open = siblings.filter((m) => m.id !== match.id && m.winnerEntrantId === null && (match.bracket === "round_robin" ? m.bracket === "round_robin" : m.bracket !== "poule"));
+    if (open.length === 0) await complete();
   } else if (!match.winnerNextMatchId) {
-    await db.update(tournaments).set({ status: "completed" }).where(eq(tournaments.id, match.tournamentId));
+    await complete();
   }
 }

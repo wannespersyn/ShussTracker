@@ -2,9 +2,11 @@
  * POST /api/v1/rotations
  *
  * Starts an Americano / Mexicano: `{ groupId, name, mode, playerIds, mats,
- * rounds }`. Everyone must be in the crew (4–24 players). Returns `{ id }`.
+ * rounds, sitOuts?: "even" | "random", tiebreaks?: [...] }` (AmSetup).
+ * Everyone must be in the crew (4–24 players). Returns `{ id }`.
  */
 import { api, badRequest, oneOf, readJson } from "@/lib/api/http";
+import { parseTiebreaks } from "@/lib/rotation";
 import { requireApiUser } from "@/lib/api/session";
 import { createRotationAs } from "@/lib/services/rotations";
 
@@ -25,6 +27,8 @@ export const POST = api(async (req) => {
       playerIds: body.playerIds as string[],
       mats,
       rounds,
+      sitOuts: body.sitOuts === "random" ? "random" : "even",
+      tiebreaks: Array.isArray(body.tiebreaks) ? parseTiebreaks(body.tiebreaks.filter((x) => typeof x === "string").join(",")) : undefined,
     });
     return Response.json({ id }, { status: 201 });
   } catch (e) {

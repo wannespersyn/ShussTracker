@@ -6,6 +6,8 @@
  * settings (lib/board.ts), both kept in the `group.rules` JSON.
  */
 import { getT } from "@/lib/i18n/server";
+import { after } from "next/server";
+import { notifyCrewJoin } from "@/lib/notify";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -70,6 +72,7 @@ export async function joinCrewByCode(
       return { error: format(t.pro.full, { n: FREE_MAX_PLAYERS }) };
     }
     await db.insert(groupMembers).values({ groupId: group.id, userId });
+    after(() => notifyCrewJoin(group.id, userId).catch(() => {}));
   }
 
   return { groupId: group.id };

@@ -9,7 +9,8 @@
  * Notes: dates are computed in Europe/Brussels so the season flips at local
  *        midnight, not UTC. `XMAS_START=YYYY-MM-DD` (env) lets the season
  *        start earlier, e.g. to preview the look in November; that day's
- *        games then count for the Christmas board too.
+ *        games then count for the Christmas board too. The app sets
+ *        it from `EXPO_PUBLIC_XMAS_START` (mobile/src/lib/season.ts).
  */
 
 export type XmasSeason = {

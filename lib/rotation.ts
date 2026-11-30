@@ -5,11 +5,15 @@
  * every round splits the active players into 2v2 games, sitting out the
  * remainder (byes, spread evenly). Americano rotates partners to minimise
  * repeats; Mexicano pairs by the current standings (#1+#4 vs #2+#3).
+ * Who sits out is spread evenly or drawn at random (organiser's choice).
  *
  * Data: plain ids and results in, rounds and standings out — no DB access.
  */
+import { rankWithChain, type RankKey } from "./tournament/rank";
 
 export type RotationMode = "americano" | "mexicano";
+/** "even": fewest byes so far sit out first; "random": drawn every round. */
+export type SitOuts = "even" | "random";
 /** One planned 2v2: team A and team B. */
 export type RotationPairing = { a: [string, string]; b: [string, string] };
 export type RotationRound = { games: RotationPairing[]; byes: string[] };
@@ -82,9 +86,10 @@ function shuffled<T>(xs: T[], rand: () => number): T[] {
 }
 
 /** Who sits out: the `m` players with the fewest byes so far (ties: the
- * `tiebreak` order, else random). */
-function pickByes(players: string[], m: number, byes: Map<string, number>, rand: () => number, tiebreak?: string[]): string[] {
+ * `tiebreak` order, else random) — or just `m` random players. */
+function pickByes(players: string[], m: number, byes: Map<string, number>, rand: () => number, tiebreak?: string[], sitOuts: SitOuts = "even"): string[] {
   if (m === 0) return [];
+  if (sitOuts === "random") return shuffled(players, rand).slice(0, m);
   const order = tiebreak ?? shuffled(players, rand);
   const pos = new Map(order.map((id, i) => [id, i]));
   return [...players].sort((x, y) => (byes.get(x) ?? 0) - (byes.get(y) ?? 0) || (pos.get(x) ?? 0) - (pos.get(y) ?? 0)).slice(0, m);
@@ -99,9 +104,15 @@ const SPLITS: [number, number, number, number][] = [
 
 /** Americano round: many random tries, keep the one with the fewest partner
  * repeats (weighted heavily), then fewest opponent repeats. */
-export function planAmericanoRound(players: string[], history: RotationPairing[], byeRounds: string[][], rand: () => number = Math.random): RotationRound {
+export function planAmericanoRound(
+  players: string[],
+  history: RotationPairing[],
+  byeRounds: string[][],
+  rand: () => number = Math.random,
+  sitOuts: SitOuts = "even",
+): RotationRound {
   const c = countsFrom(history, byeRounds);
-  const byes = pickByes(players, players.length % 4, c.byes, rand);
+  const byes = pickByes(players, players.length % 4, c.byes, rand, undefined, sitOuts);
   const playing = players.filter((p) => !byes.includes(p));
   const cost = (g: RotationPairing) =>
     100 * ((c.partner.get(pairKey(g.a[0], g.a[1])) ?? 0) ** 2 + (c.partner.get(pairKey(g.b[0], g.b[1])) ?? 0) ** 2) +
@@ -132,10 +143,10 @@ export function planAmericanoRound(players: string[], history: RotationPairing[]
 }
 
 /** All rounds of an Americano up front. */
-export function planAmericano(players: string[], rounds: number, rand: () => number = Math.random): RotationRound[] {
+export function planAmericano(players: string[], rounds: number, rand: () => number = Math.random, sitOuts: SitOuts = "even"): RotationRound[] {
   const out: RotationRound[] = [];
   for (let r = 0; r < rounds; r++) {
-    out.push(planAmericanoRound(players, out.flatMap((x) => x.games), out.map((x) => x.byes), rand));
+    out.push(planAmericanoRound(players, out.flatMap((x) => x.games), out.map((x) => x.byes), rand, sitOuts));
   }
   return out;
 }
@@ -143,9 +154,15 @@ export function planAmericano(players: string[], rounds: number, rand: () => num
 /** Mexicano round from a ranking (best first): byes go to who sat out least
  * (lowest-ranked first), then every group of four plays #1+#4 vs #2+#3.
  * Avoids repeating last round's exact duos by swapping to #1+#3 vs #2+#4. */
-export function planMexicanoRound(ranking: string[], history: RotationPairing[], byeRounds: string[][], rand: () => number = Math.random): RotationRound {
+export function planMexicanoRound(
+  ranking: string[],
+  history: RotationPairing[],
+  byeRounds: string[][],
+  rand: () => number = Math.random,
+  sitOuts: SitOuts = "even",
+): RotationRound {
   const c = countsFrom(history, byeRounds);
-  const byes = pickByes(ranking, ranking.length % 4, c.byes, rand, [...ranking].reverse());
+  const byes = pickByes(ranking, ranking.length % 4, c.byes, rand, [...ranking].reverse(), sitOuts);
   const playing = ranking.filter((p) => !byes.includes(p));
   const last = new Set(history.slice(-Math.max(1, gamesPerRound(ranking.length))).flatMap((g) => [pairKey(g.a[0], g.a[1]), pairKey(g.b[0], g.b[1])]));
   const games: RotationPairing[] = [];
@@ -173,8 +190,12 @@ export type RotationStanding = {
   partners: number;
 };
 
-export type TiebreakKey = "pct" | "wins" | "mama" | "sips" | "elo";
-export const TIEBREAK_KEYS: TiebreakKey[] = ["pct", "wins", "mama", "sips", "elo"];
+/** `played` = fewer games played first; `h2h` = wins against the other tied players. */
+export type TiebreakKey = "pct" | "wins" | "mama" | "sips" | "elo" | "played" | "h2h";
+/** Every key, in the order old rotations fall back to (new keys last, so their standings don't change). */
+export const TIEBREAK_KEYS: TiebreakKey[] = ["pct", "wins", "mama", "sips", "elo", "played", "h2h"];
+/** v2 default: most wins, then fewest played, head to head, mamas. */
+export const DEFAULT_TIEBREAKS: TiebreakKey[] = ["wins", "played", "h2h", "mama"];
 
 /** Parses a stored "pct,wins,mama,sips,elo" order; unknown keys dropped, missing ones appended. */
 export function parseTiebreaks(raw: string | null | undefined): TiebreakKey[] {
@@ -184,7 +205,8 @@ export function parseTiebreaks(raw: string | null | undefined): TiebreakKey[] {
 
 /** Individual standings, sorted by `order` (default: win %, then wins,
  * mamas, sip balance and Elo gained in the tournament — win % rather than raw
- * wins, so a bye doesn't cost you); fewer losses breaks any tie left. */
+ * wins, so a bye doesn't cost you); fewer losses breaks any tie left.
+ * Head to head only counts games against the players still tied. */
 export function rotationStandings(players: string[], games: RotationGameResult[], byeRounds: string[][], order: TiebreakKey[] = TIEBREAK_KEYS): RotationStanding[] {
   const s = new Map<string, RotationStanding & { partnerSet: Set<string> }>(
     players.map((id) => [id, { userId: id, games: 0, wins: 0, losses: 0, winPct: 0, mama: 0, kruipen: 0, elo: 0, sips: 0, byes: 0, partners: 0, partnerSet: new Set() }]),
@@ -210,17 +232,22 @@ export function rotationStandings(players: string[], games: RotationGameResult[]
     }
   }
   for (const r of byeRounds) for (const id of r) { const x = s.get(id); if (x) x.byes++; }
-  return [...s.values()]
-    .map(({ partnerSet, ...x }) => ({ ...x, partners: partnerSet.size, winPct: x.games ? Math.round((x.wins / x.games) * 100) : 0 }))
-    .sort((x, y) => {
-      const val = (s: RotationStanding, k: TiebreakKey) =>
-        k === "pct" ? (s.games ? s.wins / s.games : 0) : k === "wins" ? s.wins : k === "mama" ? s.mama : k === "sips" ? s.sips : s.elo;
-      for (const k of order) {
-        const d = val(y, k) - val(x, k);
-        if (d !== 0) return d;
-      }
-      return x.losses - y.losses;
-    });
+  const rows = [...s.values()].map(({ partnerSet, ...x }) => ({ ...x, partners: partnerSet.size, winPct: x.games ? Math.round((x.wins / x.games) * 100) : 0 }));
+  const h2h: RankKey<RotationStanding> = (x, group) => {
+    const tied = new Set(group.map((g) => g.userId).filter((id) => id !== x.userId));
+    let v = 0;
+    for (const g of games) {
+      if (g.aWon === null) continue;
+      const [mine, theirs, won] = g.a.includes(x.userId) ? [g.a, g.b, g.aWon] : g.b.includes(x.userId) ? [g.b, g.a, !g.aWon] : [null, null, false];
+      if (mine && won && theirs.some((id) => tied.has(id))) v++;
+    }
+    return v;
+  };
+  const key = (k: TiebreakKey): RankKey<RotationStanding> =>
+    k === "h2h"
+      ? h2h
+      : (r) => (k === "pct" ? (r.games ? r.wins / r.games : 0) : k === "wins" ? r.wins : k === "mama" ? r.mama : k === "sips" ? r.sips : k === "played" ? -r.games : r.elo);
+  return rankWithChain(rows, [...order.map(key), (r) => -r.losses]);
 }
 
 /** Which unplayed games can be on a mat right now: in order, at most `mats`,

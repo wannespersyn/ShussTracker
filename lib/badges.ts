@@ -8,7 +8,7 @@
  * Christmas 50 · Shame 0).
  *
  * Exports: BadgeTier, BadgeCat, Badge, BADGE_TIER, BADGE_CAT, TIER_POINTS,
- *          BADGE_TOTAL, badgesOf, badgePoints, bestBadge
+ *          BADGE_TOTAL, badgesOf, badgePoints, bestBadge, mergeBadges
  * Notes: pure. Names and descriptions come from the dictionary (`t.ach`,
  *        `t.xbadge`), so this file only holds ids, tiers and categories.
  */
@@ -118,6 +118,26 @@ const TIER_ORDER: BadgeTier[] = ["legendary", "epic", "christmas", "rare", "comm
 /** The rarest badge someone has (by tier, then crew rarity). */
 export function bestBadge(badges: Badge[]): Badge | null {
   return [...badges].filter((b) => b.got).sort((a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier) || a.rarity - b.rarity)[0] ?? null;
+}
+
+/** One list of badges from someone's lists in several crews: got when got in
+ * any crew (earliest unlock), otherwise the most progress. Tier and the
+ * global rarity are the same in every crew. */
+export function mergeBadges(lists: Badge[][]): Badge[] {
+  const out = new Map<string, Badge>();
+  for (const list of lists) {
+    for (const b of list) {
+      const cur = out.get(b.id);
+      if (!cur) {
+        out.set(b.id, { ...b });
+        continue;
+      }
+      const got = cur.got || b.got;
+      const at = [cur.got ? cur.at : null, b.got ? b.at : null].filter((x): x is string => !!x).sort()[0] ?? null;
+      out.set(b.id, { ...cur, got, at, have: Math.max(cur.have, b.have), rarity: Math.max(cur.rarity, b.rarity) });
+    }
+  }
+  return [...out.values()];
 }
 
 export function badgePoints(badges: Badge[]): number {
