@@ -89,7 +89,7 @@ export type FeedGame = {
   playedAt: Date;
   matType: "2" | "4" | "8";
   photoUrl: string | null;
-  teams: { label: string; finalRank: number | null; playerNames: string[] }[];
+  teams: { label: string; finalRank: number | null; playerNames: string[]; playerIds: string[] }[];
   commentCount: number;
   reactions: ReactionTally[];
   mama: number;
@@ -125,6 +125,7 @@ export async function getCrewActivityFeed(groupId: string, viewerId: string, lim
           label: t.teamLabel,
           finalRank: t.finalRank,
           playerNames: t.players.map((p) => p.user.name ?? "Player"),
+          playerIds: t.players.map((p) => p.userId),
         })),
       commentCount: g.comments.length,
       reactions: tallyReactions(g.reactions, viewerId),

@@ -63,7 +63,7 @@ export default function VsScreen() {
           <View style={{ alignItems: "center" }}>
             <Text style={styles.score}>
               <Text style={{ color: d.aWins >= d.bWins ? colors.gold : colors.cream }}>{d.aWins}</Text>
-              <Text style={{ color: "#5b6460" }}>–</Text>
+              <Text style={{ color: colors.dimmer }}>–</Text>
               <Text style={{ color: d.bWins > d.aWins ? colors.gold : colors.cream }}>{d.bWins}</Text>
             </Text>
             <Txt style={{ color: colors.muted, fontSize: 12 }}>{format(t.h2h.meetings, { n: total })}</Txt>

@@ -107,9 +107,9 @@ describe("rotationStandings", () => {
 
 describe("parseTiebreaks", () => {
   it("drops unknown keys and appends missing ones (old tournaments get sips last)", () => {
-    expect(parseTiebreaks("wins,bogus,pct")).toEqual(["wins", "pct", "mama", "sips", "elo"]);
-    expect(parseTiebreaks("pct,wins,mama,elo")).toEqual(["pct", "wins", "mama", "elo", "sips"]);
-    expect(parseTiebreaks(null)).toEqual(["pct", "wins", "mama", "sips", "elo"]);
+    expect(parseTiebreaks("wins,bogus,pct")).toEqual(["wins", "pct", "mama", "sips", "elo", "played", "h2h"]);
+    expect(parseTiebreaks("pct,wins,mama,elo")).toEqual(["pct", "wins", "mama", "elo", "sips", "played", "h2h"]);
+    expect(parseTiebreaks(null)).toEqual(["pct", "wins", "mama", "sips", "elo", "played", "h2h"]);
   });
 });
 
@@ -137,3 +137,34 @@ describe("onTheMats", () => {
     expect(now[1].a).toEqual(["e", "f"]);
   });
 });
+
+describe("v2 tie-breaks and sit-outs", () => {
+  const players = ["p1", "p2", "p3", "p4", "p5", "p6"];
+  const g = (a: [string, string], b: [string, string], aWon: boolean, round = 1) => ({ a, b, aWon, round });
+
+  it("fewest played wins a tie on wins", () => {
+    // Everyone with a win has 1; p1 and p6 needed one game for it, p2 and p3 two.
+    const games = [g(["p1", "p2"], ["p3", "p4"], true, 1), g(["p2", "p5"], ["p3", "p6"], false, 2)];
+    const s = rotationStandings(players, games, [], ["wins", "played", "h2h", "mama"]);
+    expect(new Set(s.slice(0, 2).map((x) => x.userId))).toEqual(new Set(["p1", "p6"]));
+    expect(new Set(s.slice(2, 4).map((x) => x.userId))).toEqual(new Set(["p2", "p3"]));
+  });
+
+  it("head to head: wins against the other tied players", () => {
+    const games = [g(["p1", "p5"], ["p2", "p6"], true, 1), g(["p2", "p5"], ["p1", "p6"], false, 2)];
+    // p1: 2 wins; p2: 0; p5: 1 (beat p2's team); p6: 1 (beat p2's team) — p5 and p6 tied, never opponents.
+    const s = rotationStandings(["p1", "p2", "p5", "p6"], games, [], ["wins", "h2h"]);
+    expect(s[0].userId).toBe("p1");
+    expect(s[s.length - 1].userId).toBe("p2");
+  });
+
+  it("random sit-outs still sit out the right number", () => {
+    const rounds = planAmericano(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"], 5, Math.random, "random");
+    expect(rounds.every((r) => r.byes.length === 2 && r.games.length === 2)).toBe(true);
+  });
+
+  it("old orders get the new keys appended last", () => {
+    expect(parseTiebreaks("pct,wins")).toEqual(["pct", "wins", "mama", "sips", "elo", "played", "h2h"]);
+  });
+});
+

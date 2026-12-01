@@ -3,7 +3,7 @@ import localFont from "next/font/local";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getDictionary } from "@/lib/i18n";
-import { getLocale, getTheme } from "@/lib/i18n/server";
+import { getLocale, getT, getTheme } from "@/lib/i18n/server";
 import "./globals.css";
 
 // Self-hosted (SIL OFL, see app/fonts/OFL-LICENSE.txt) so builds and the
@@ -73,7 +73,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const [locale, theme] = await Promise.all([getLocale(), getTheme()]);
+  const [locale, theme, t] = await Promise.all([getLocale(), getTheme(), getT()]);
 
   return (
     <html
@@ -82,7 +82,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${barlow.variable} ${barlowCondensed.variable} ${bigShoulders.variable} ${archivo.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <I18nProvider locale={locale} dictionary={getDictionary(locale)}>
+        <I18nProvider locale={locale} dictionary={t}>
           {children}
         </I18nProvider>
         <ServiceWorkerRegister />

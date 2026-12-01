@@ -24,7 +24,8 @@ The Expo app talks to the same Next.js backend as the website, through
 | GET | `/me` | | `{ user, crews }` |
 | PATCH | `/me` | `{ name }` | `{ user, crews }` |
 | DELETE | `/me` | `{ confirm: "DELETE" }` | 204 (account deletion) |
-| POST / DELETE | `/me/push-token` | `{ token, platform }` / `{ token }` | 204 |
+| POST / PATCH / DELETE | `/me/push-token` | `{ token, platform }` / `{ token, muted: ("badges"\|"games"\|"tournaments"\|"crew"\|"wrapped")[] }` / `{ token }` | `{ muted }` / `{ muted }` / 204 |
+| GET | `/me/badges?lang=` | | `{ badges, got, total, points, crews }` — your badges over all crews (got in any crew, earliest unlock) |
 | GET / POST | `/crews` | — / `{ name }` | `{ crews }` / `{ crewId }` |
 | POST | `/crews/join` | `{ code }` | `{ crewId }` |
 | GET | `/crews/{id}` | | `{ crew, insights, guests, tournaments, events, cameras }` — `crew.rules` is the parsed ruleset (lib/rules.ts) |
@@ -42,12 +43,28 @@ The Expo app talks to the same Next.js backend as the website, through
 | DELETE | `/games/{id}/comments/{commentId}` | | 204 (own comments) |
 | POST | `/games/{id}/reactions` | `{ reaction }` | `{ added, reactions }` |
 | POST | `/games/{id}/photo` | multipart `photo` (≤ 4 MB) | `{ photoPath }` |
-| GET | `/players/{id}` | | `{ player, crew, stats, achievements, nemesis, opponents }` |
+| GET | `/players/{id}?crewId=&scope=all` | | `{ player, crew, stats, achievements, nemesis, opponents, extras, badges, wrapped, overall }` — `scope=all` (own profile only): `overall` = summed over all crews + `eloByCrew` (Elo, rank of ranked, games, Elo this month per crew); `extras` over every crew; `badges` merged with `perCrew: true` |
 | GET | `/players/{a}/vs/{b}` | | `{ a, b, crew, aWins, bWins, meetings }` |
 | GET | `/stats` | | Deep stats payload |
-| POST | `/tournaments` | `{ groupId, name, format, entrantPairs }` | `{ tournamentId }` |
+| POST | `/tournaments` | v2: `{ groupId, name, format: poules_ko \| single_elim \| round_robin, teams: [{ players, name? }], settings? }` · legacy: `{ groupId, name, format, entrantPairs }` | `{ tournamentId }` |
 | GET | `/tournaments/{id}` | | `{ tournament }` |
-| POST | `/tournaments/{id}/matches/{matchId}` | `{ winnerEntrantId, shotsByPlayer? }` | `{ gameId }` |
+| POST | `/tournaments/{id}/matches/{matchId}` | `{ winnerEntrantId, mamasByPlayer? \| mamasA?, mamasB?, shotsByPlayer?, kruip? }` | `{ gameId, status }` — `status` "entered" = waits for the other team |
+| PATCH | `/tournaments/{id}/matches/{matchId}` | same as POST | organiser edits a result (logged); 409 `too_late` once the next KO match started |
+| POST | `/tournaments/{id}/matches/{matchId}/confirm` | | other team / organiser confirms; winner moves on |
+| POST | `/tournaments/{id}/matches/{matchId}/reject` | | "Something's wrong": result + game dropped, match back on its mat |
+| POST | `/tournaments/{id}/matches/{matchId}/start` | | "We're ready": a called match is now playing — its players or an organiser |
+| GET | `/tournaments/{id}/live` | | `{ tournament }` — v2 read model (`mobile/src/lib/db/tournament-live.ts` mirrors the type): settings, teams, poules + standings, matches, mat plan, stats, viewer (poll 5–10 s) |
+| POST | `/tournaments/{id}/call-next` | `{ mat? }` | `{ called: [{ matchId, mat }] }` — organisers |
+| PUT | `/tournaments/{id}/queue` | `{ matchIds }` | queue order — organisers |
+| POST | `/tournaments/{id}/pause` | `{ paused }` | organisers |
+| POST | `/tournaments/{id}/breaks` | `{ durationMin, startsAt? }` | 201 — organisers |
+| PATCH | `/tournaments/{id}/settings` | any of lib/tournament/settings.ts | organisers; `pouleCount` only before the first match; `publicLink` on/off sets `publicSlug` (public page `/t/{slug}`, QR on the TV) |
+| POST | `/web-link` | `{ path }` | `{ url }` — one-time link (2 min) that opens `/tv/{id}` or `/organise/{id}/…` signed in (via `/auth/app?code=`) |
+| PATCH | `/tournaments/{id}/entrants/{entrantId}` | `{ name?, pouleId? }` | team name (setting teamNames) / move poule (organisers, before start) |
+| POST | `/tournaments/{id}/knockout` | | builds the knock-out from the poules (A1–B2, …) — organisers |
+| POST / DELETE | `/tournaments/{id}/organisers` | `{ userId }` | add / remove a co-organiser |
+| PUT | `/tournaments/{id}/follow` | `{ entrantId, follow, notify? }` | follow a team as spectator |
+| GET | `/tournaments/{id}/export` | | text/csv of all results — organisers |
 | GET / POST | `/feedback` | — / `{ type, text, groupId? }` | `{ ideas }` / 201 |
 | POST | `/feedback/{id}/vote` | | `{ ideas }` |
 

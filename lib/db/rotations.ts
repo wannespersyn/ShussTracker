@@ -27,6 +27,7 @@ import {
   type RotationMode,
   type RotationRound,
   type RotationStanding,
+  type SitOuts,
 } from "@/lib/rotation";
 
 export const ROTATION_MAX_PLAYERS = 24;
@@ -45,7 +46,10 @@ export async function createRotation(input: {
   playerIds: string[];
   mats: number;
   rounds: number;
+  sitOuts?: SitOuts;
+  tiebreaks?: TiebreakKey[];
 }): Promise<string> {
+  const sitOuts = input.sitOuts ?? "even";
   const playerIds = [...new Set(input.playerIds)];
   if (playerIds.length < 4 || playerIds.length > ROTATION_MAX_PLAYERS) throw new Error("A rotation needs 4–24 players");
   const rounds = Math.min(ROTATION_MAX_ROUNDS, Math.max(1, Math.round(input.rounds)));
@@ -54,16 +58,26 @@ export async function createRotation(input: {
 
   let planned: RotationRound[];
   if (input.mode === "americano") {
-    planned = planAmericano(playerIds, rounds);
+    planned = planAmericano(playerIds, rounds, Math.random, sitOuts);
   } else {
     const insights = await getCrewInsights(input.groupId);
     const elo = new Map(insights.players.map((p) => [p.userId, p.elo]));
     const byElo = [...playerIds].sort((a, b) => (elo.get(b) ?? 1000) - (elo.get(a) ?? 1000));
-    planned = [planMexicanoRound(byElo, [], [])];
+    planned = [planMexicanoRound(byElo, [], [], Math.random, sitOuts)];
   }
 
   await runAtomic((x) => [
-    x.insert(rotations).values({ id, groupId: input.groupId, name: input.name, mode: input.mode, mats, rounds, createdBy: input.createdBy }),
+    x.insert(rotations).values({
+      id,
+      groupId: input.groupId,
+      name: input.name,
+      mode: input.mode,
+      mats,
+      rounds,
+      sitOuts,
+      ...(input.tiebreaks?.length ? { tiebreaks: input.tiebreaks.join(",") } : {}),
+      createdBy: input.createdBy,
+    }),
     x.insert(rotationPlayers).values(playerIds.map((userId) => ({ rotationId: id, userId }))),
     x.insert(rotationGames).values(planned.flatMap((r, i) => gameRows(id, i + 1, r))),
   ]);
@@ -78,7 +92,10 @@ export type RotationView = {
   mode: RotationMode;
   mats: number;
   rounds: number;
-  status: "setup" | "active" | "completed";
+  sitOuts: SitOuts;
+  /** Set when the organiser pressed "End early". */
+  endedEarly: boolean;
+  status: "setup" | "active" | "completed" | "paused";
   createdBy: string;
   /** `active` false = stopped: no new games, played games still count. */
   players: { id: string; name: string; active: boolean }[];
@@ -173,6 +190,8 @@ export async function getRotation(rotationId: string): Promise<RotationView | nu
     mode: rotation.mode,
     mats: rotation.mats,
     rounds: rotation.rounds,
+    sitOuts: rotation.sitOuts,
+    endedEarly: rotation.endedEarlyAt !== null,
     status: rotation.status,
     createdBy: rotation.createdBy,
     players: playerRows.map((p) => ({ id: p.id, name: p.name ?? "Player", active: p.active })),
@@ -216,6 +235,8 @@ async function advanceRotation(rotationId: string) {
       view.standings.map((s) => s.userId).filter((id) => active.has(id)),
       view.games,
       Object.values(view.byes),
+      Math.random,
+      view.sitOuts,
     );
     // Unique (rotation, round, idx): if two games finish at once, only one plan lands.
     await db
@@ -231,7 +252,7 @@ async function advanceRotation(rotationId: string) {
 export async function finishRotation(rotationId: string) {
   await runAtomic((x) => [
     x.delete(rotationGames).where(and(eq(rotationGames.rotationId, rotationId), isNull(rotationGames.gameId))),
-    x.update(rotations).set({ status: "completed" }).where(eq(rotations.id, rotationId)),
+    x.update(rotations).set({ status: "completed", endedEarlyAt: new Date() }).where(eq(rotations.id, rotationId)),
   ]);
 }
 
@@ -286,7 +307,7 @@ export async function updateRotation(rotationId: string, u: RotationUpdate): Pro
       byeRounds.push(ids.filter((id) => !inRound.has(id)));
     }
     for (let r = firstNewRound; r <= rounds; r++) {
-      const round = planAmericanoRound(ids, history, byeRounds);
+      const round = planAmericanoRound(ids, history, byeRounds, Math.random, view.sitOuts);
       plan.push(...gameRows(rotationId, r, round));
       history.push(...round.games);
       byeRounds.push(round.byes);

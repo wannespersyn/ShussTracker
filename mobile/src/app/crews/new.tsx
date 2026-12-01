@@ -2,11 +2,12 @@
  * Crew setup screen — Route: /crews/new
  *
  * Join or start another crew (components/crew/CrewSetup.tsx), opened from
- * the Me tab. Closes and returns once the crew is joined or created.
+ * the Me tab or the crew menu. `?view=claim` opens straight on claiming a
+ * guest profile. Closes and returns once the crew is joined or created.
  */
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useT } from "@/lib/i18n";
 import { Txt } from "@/components/ui";
 import { CrewSetup } from "@/components/crew/CrewSetup";
@@ -14,6 +15,7 @@ import { colors } from "@/theme";
 
 export default function NewCrewScreen() {
   const { t } = useT();
+  const { view } = useLocalSearchParams<{ view?: string }>();
   return (
     <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
       <View style={styles.header}>
@@ -23,7 +25,7 @@ export default function NewCrewScreen() {
       </View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <CrewSetup onDone={() => router.back()} />
+          <CrewSetup onDone={() => router.back()} initialView={view === "claim" ? "claim" : undefined} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

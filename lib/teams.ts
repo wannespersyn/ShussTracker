@@ -1,6 +1,13 @@
+/**
+ * Team helpers shared by the log wizard, Chwazi and tournaments: roster to
+ * team players, shuffling, Elo-balancing and pairing into duos or solos.
+ */
 import { initialsFor } from "@/lib/format";
 import type { CapRingColor } from "@/lib/theme/tokens";
 import { ELO_BASE } from "@/lib/elo";
+
+/** Cookie with the crew someone last logged in, so /log opens on it. */
+export const LAST_CREW_COOKIE = "shuss_last_crew";
 
 export const TEAM_COLORS: CapRingColor[] = ["gold", "red", "mint", "cream"];
 

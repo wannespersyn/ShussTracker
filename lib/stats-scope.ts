@@ -9,6 +9,7 @@
  */
 import type { StatsEloPoint, StatsExplorerData, StatsGame } from "@/lib/db/stats";
 import { ELO_BASE } from "@/lib/elo";
+import { latestXmasSeason } from "@/lib/season";
 
 export const DAY = 24 * 3600 * 1000;
 /** Games further apart than this belong to different sessions (nights). */
@@ -16,7 +17,8 @@ export const SESSION_GAP = 3 * 3600 * 1000;
 /** A night is "on fire"/"ice cold" when its win % is this many points off the all-time win %. */
 export const FORM_SWING = 15;
 
-export type Period = "session" | "7d" | "30d" | "season" | "ever" | "custom";
+/** `xmas` = the latest Christmas season (1 Dec – 6 Jan; the app shows it from 1 Dec). */
+export type Period = "session" | "7d" | "30d" | "season" | "xmas" | "ever" | "custom";
 type Team = StatsGame["teams"][number];
 export type Mine = { g: StatsGame; team: Team };
 export type Board = { id: string; v: number }[];
@@ -54,6 +56,10 @@ export function periodRange(period: Period, now: number, opts: { lastSessionStar
   if (period === "7d") return [now - 7 * DAY, Infinity];
   if (period === "30d") return [now - 30 * DAY, Infinity];
   if (period === "season") return [new Date(new Date(now).getFullYear(), 0, 1).getTime(), Infinity];
+  if (period === "xmas") {
+    const s = latestXmasSeason(new Date(now));
+    return [s.start.getTime(), s.end.getTime()];
+  }
   if (period === "session") return [opts.lastSessionStart ?? now, Infinity];
   const a = new Date(`${opts.from}T00:00`).getTime();
   const b = new Date(`${opts.to}T00:00`).getTime() + DAY;
@@ -179,6 +185,9 @@ export function buildScope(data: StatsExplorerData, crewId: string, playerId: st
     games: board((m) => m.length),
   };
   const kruipRank = records.kruipen.findIndex((x) => x.id === playerId) + 1;
+  // Kruipen per player who played in the period (crew average).
+  const activePlayers = people.filter((id) => mineOf(games, id).length > 0).length;
+  const crewKruipAvg = activePlayers ? records.kruipen.reduce((n, x) => n + x.v, 0) / activePlayers : 0;
 
   // Crew Elo ranking now, with the change in this period.
   const ranking = Object.entries(crewElo)
@@ -204,7 +213,9 @@ export function buildScope(data: StatsExplorerData, crewId: string, playerId: st
     mamaStreak: mamaRunBest,
     kruipen,
     kruipRank,
-    curve: { pts, start, now: eloNow, change: (pts.at(-1)?.r ?? start) - start },
+    crewKruipAvg,
+    mamaRank: crewMamaBoard.findIndex((x) => x.id === playerId) + 1,
+    curve: { pts, start, now: eloNow, change: (pts.at(-1)?.r ?? start) - start, peak: Math.max(start, ...pts.map((p) => p.r)) },
     nights,
     streak: { current, best: longestStreak(mine) },
     partners,

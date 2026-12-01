@@ -1,426 +1,476 @@
 /**
- * Shussapp Wrapped (beta) — Route: /wrapped?crewId=
+ * Shuss Wrapped — Route: /wrapped?crewId=&edition=year|xmas&year=
  *
- * The season story for the signed-in player in one crew, like the website:
- * in 2+ crews you pick the crew first; fewer than 10 season games → "play N
- * more"; otherwise 7 auto-advancing slides — intro, games, golden duo,
- * shuss hour, photo highlights, play style and the share card. Tap right /
- * left to skip, pause in the header. Not in the beta → its explainer.
+ * The story of the design (Shuss Wrapped, Year / Christmas): up to ten
+ * full-screen slides that play by themselves (6 s each, bars on top) —
+ * intro, games played (per month or busiest nights), win % with the Elo
+ * curve, mama count, partner in crime, nemesis + victim, longest win
+ * streak, badges unlocked, your spot in the crew (podium) and the share
+ * card with Share / Watch again. Tap the right of the screen for the next
+ * slide, the left for the previous one. Slides without data (no partner,
+ * no nemesis, …) are skipped. Not open yet → when it opens; too few games
+ * → how many more. Without params: the selected crew and its latest
+ * edition (Christmas from 1 Dec, else last year's). ?preview=1 (development
+ * builds) asks the API to skip the opening date.
  *
- * Data: GET /api/v1/crews/{crewId}/wrapped
+ * Data: GET /api/v1/wrapped?crewId=&edition=&year=
  */
-import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Image } from "expo-image";
-import { Redirect, router, useLocalSearchParams } from "expo-router";
-import Animated, { FadeIn, FadeInDown, ZoomIn } from "react-native-reanimated";
-import { apiUrl, authHeaders } from "@/api/client";
-import { useAuth } from "@/auth/AuthProvider";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { router, useLocalSearchParams } from "expo-router";
+import Animated, { FadeIn, FadeInDown, ZoomIn, useAnimatedStyle, useSharedValue, withTiming, Easing, cancelAnimation, runOnJS } from "react-native-reanimated";
+import Svg, { Path, SvgXml } from "react-native-svg";
+import { CAP_FLYING, CAP_TOP_WHITE } from "@/components/wrapped-caps";
+import type { WrappedEdition, WrappedV2, WrappedV2Resp } from "@/api/types";
+import { useCrew } from "@/lib/crew";
 import { format, useT } from "@/lib/i18n";
 import { useQuery } from "@/lib/useQuery";
-import type { WrappedType } from "@shared/wrapped";
+import { latestXmasSeason } from "@/lib/season";
+import { BadgeIcon } from "@/components/profile/BadgeIcon";
 import { CenterState, ErrorState } from "@/components/ui";
-import { Header } from "@/components/Header";
 import { colors, fonts } from "@/theme";
 
-type WrappedData = {
-  season: { half: "autumn" | "spring"; year: number };
-  crewName: string;
-  name: string;
-  crewGames: number;
-  games: number;
-  wins: number;
-  losses: number;
-  winRate: number;
-  share: number;
-  duo: { partner: string; wins: number; losses: number; winRate: number; bestStreak: number } | null;
-  hour: { weekday: number; time: string; heat: number[][]; recordNight: number };
-  type: { key: WrappedType; a: string; b: string };
-  eloPeak: number;
-  mamas: number;
-  rank: number;
-  topPartners: string[];
-  topNights: { night: string; wins: number; losses: number }[];
-  highlights: { gameId: string; src: string; reactions: number; playedAt: string }[];
+const INK = "#0b0d0c";
+const CREAM = "#f3f1ea";
+const BG: Record<WrappedEdition, string[]> = {
+  year: [INK, "#ffbf2e", CREAM, "#e3101e", "#2b2357", "#0f3d2e", "#ffbf2e", INK, "#e3101e", INK],
+  xmas: ["#0f3d2e", CREAM, CREAM, "#c40d19", "#2b2357", "#0f3d2e", CREAM, INK, "#c40d19", INK],
 };
-type Resp = { ready: true; data: WrappedData } | { ready: false; games: number; need: number };
-
-const INK = "#0E0E0F";
-const GOLD = "#FFC23D";
-const DURS = [7000, 6500, 8000, 7000, 7000, 8500, 9000];
-const THEMES: [string, string][] = [
-  [INK, "#FFFFFF"],
-  [GOLD, INK],
-  ["#C8261A", "#FFFFFF"],
-  [INK, "#FFFFFF"],
-  ["#F4F4F2", INK],
-  ["#FF6B1A", INK],
-  [INK, "#FFFFFF"],
-];
-const TYPE_LOOK: Record<WrappedType, { bg: string; fg: string; icon: string }> = {
-  mama: { bg: "#FF6B1A", fg: INK, icon: "🎯" },
-  muur: { bg: "#2747D6", fg: "#FFFFFF", icon: "🧱" },
-  kamikaze: { bg: "#C8261A", fg: "#FFFFFF", icon: "💥" },
-  laatbloeier: { bg: "#5B2BBF", fg: "#FFFFFF", icon: "🌙" },
-  kameleon: { bg: "#FF7FB0", fg: INK, icon: "🦎" },
-  trouw: { bg: GOLD, fg: INK, icon: "🤝" },
-  marathon: { bg: "#1C1C1D", fg: "#FFFFFF", icon: "🏃" },
-};
-const HOURS = ["20u", "21u", "22u", "23u", "00u", "01u"];
+const FG = [CREAM, INK, INK, "#ffffff", CREAM, CREAM, INK, CREAM, "#ffffff", CREAM];
+const SLIDE_MS = 6000;
+type SlideKey = "intro" | "games" | "won" | "mama" | "partner" | "nemesis" | "streak" | "badges" | "spot" | "share";
+const ORDER: SlideKey[] = ["intro", "games", "won", "mama", "partner", "nemesis", "streak", "badges", "spot", "share"];
 
 export default function WrappedScreen() {
-  const { crewId } = useLocalSearchParams<{ crewId?: string }>();
-  const { t } = useT();
-  const W = t.beta.wrapped;
-  const { me } = useAuth();
-  const crews = me?.crews ?? [];
-  const crew = crews.find((c) => c.id === crewId) ?? (crews.length === 1 ? crews[0] : undefined);
-  const q = useQuery<Resp>(crew && me?.beta.features.wrapped ? `/crews/${crew.id}/wrapped` : null);
+  const params = useLocalSearchParams<{ crewId?: string; edition?: string; year?: string; preview?: string }>();
+  const { t, locale } = useT();
+  const w = t.wr2;
+  const { crew } = useCrew();
+  const crewId = params.crewId || crew?.id || "";
+  const fallback = useMemo(() => {
+    const now = new Date();
+    const s = latestXmasSeason(now);
+    return now >= s.start ? { edition: "xmas" as const, year: s.year } : { edition: "year" as const, year: now.getUTCFullYear() - 1 };
+  }, []);
+  const edition: WrappedEdition = params.edition === "xmas" || params.edition === "year" ? params.edition : fallback.edition;
+  const year = Number(params.year) || fallback.year;
+  const q = useQuery<WrappedV2Resp>(crewId ? `/wrapped?crewId=${crewId}&edition=${edition}&year=${year}${params.preview === "1" ? "&preview=1" : ""}` : null);
 
-  if (!me?.beta.features.wrapped) return <Redirect href={{ pathname: "/beta/[feature]", params: { feature: "wrapped" } }} />;
-  if (!crew && crews.length > 1) {
-    return (
-      <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
-        <Header />
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 10 }}>
-          <Text style={styles.kicker}>{W.kicker}</Text>
-          <Text style={styles.pickTitle}>{W.pickCrew}</Text>
-          {crews.map((c) => (
-            <Pressable key={c.id} onPress={() => router.setParams({ crewId: c.id })} style={styles.crewRow}>
-              <View style={styles.crewTile}>
-                <Text style={{ fontFamily: fonts.display, color: colors.gold, fontSize: 16 }}>{c.name.slice(0, 2).toUpperCase()}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.body, { fontFamily: fonts.bodySemi }]}>{c.name}</Text>
-                <Text style={styles.small}>{format(W.crewGames, { n: c.games })}</Text>
-              </View>
-              <Text style={[styles.kicker, { color: colors.gold }]}>{W.watch}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
+  if (!crewId) return <CenterState title={t.more.noCrew} />;
   if (q.error && !q.data) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <CenterState />;
   if (!q.data.ready) {
     const r = q.data;
     return (
-      <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
-        <Header />
+      <SafeAreaView style={[styles.fill, { backgroundColor: BG[edition][0] }]} edges={["top", "bottom"]}>
+        <TopClose color={CREAM} label={edition === "xmas" ? w.xmasLabel : format(w.yearLabel, { y: year })} />
         <View style={styles.center}>
-          <Text style={styles.kicker}>{W.kicker}</Text>
-          <Text style={[styles.pickTitle, { fontSize: 52, textAlign: "center" }]}>{W.notEnoughTitle}</Text>
-          <Text style={[styles.body, { textAlign: "center", color: colors.soft }]}>{format(W.notEnoughBody, { n: r.need - r.games })}</Text>
-          <View style={styles.bar}>
-            <View style={{ width: `${Math.round((r.games / r.need) * 100)}%`, height: "100%", backgroundColor: colors.gold }} />
-          </View>
-          <Text style={[styles.pickTitle, { fontSize: 22 }]}>{`${r.games} / ${r.need}`}</Text>
+          <Text style={[styles.kicker, { color: CREAM }]}>{edition === "xmas" ? w.xmasLabel : format(w.yearLabel, { y: year })}</Text>
+          {r.reason === "not_open" ? (
+            <>
+              <Text style={[styles.huge, { color: CREAM, fontSize: 64, textAlign: "center" }]}>{w.soonTitle}</Text>
+              <Text style={[styles.line, { color: CREAM, textAlign: "center" }]}>
+                {format(w.soonBody, { d: new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "long", timeZone: "Europe/Brussels" }).format(new Date(r.opensAt)) })}
+              </Text>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.huge, { color: CREAM, fontSize: 64, textAlign: "center" }]}>{w.fewTitle}</Text>
+              <Text style={[styles.line, { color: CREAM, textAlign: "center" }]}>{format(w.fewBody, { n: r.need - r.games })}</Text>
+              <View style={styles.progress}>
+                <View style={{ width: `${Math.round((r.games / r.need) * 100)}%`, height: "100%", backgroundColor: "#ffbf2e" }} />
+              </View>
+            </>
+          )}
         </View>
-        <Pressable onPress={() => router.navigate("/log")} style={[styles.cta, { margin: 20 }]}>
-          <Text style={styles.ctaText}>{t.nav.log}</Text>
-        </Pressable>
       </SafeAreaView>
     );
   }
-  return <Player data={q.data.data} />;
+  return <Story d={q.data.data} />;
 }
 
-function Player({ data: d }: { data: WrappedData }) {
+function TopClose({ color, label }: { color: string; label: string }) {
   const { t } = useT();
-  const W = t.beta.wrapped;
-  const { width } = useWindowDimensions();
+  return (
+    <View style={styles.top}>
+      <Text style={[styles.topLabel, { color }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t.common.close} hitSlop={8} style={styles.closeBtn}>
+        <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round">
+          <Path d="M6 6l12 12M18 6 6 18" />
+        </Svg>
+      </Pressable>
+    </View>
+  );
+}
+
+function Bold({ children }: { children: ReactNode }) {
+  return <Text style={{ fontFamily: fonts.bodyBold }}>{children}</Text>;
+}
+
+/** "{a} **{b}** {c}" → text with the starred part bold. */
+function Rich({ text, style }: { text: string; style: object }) {
+  const parts = text.split("**");
+  return (
+    <Animated.Text entering={FadeInDown.delay(550).duration(600)} style={[styles.line, style]}>
+      {parts.map((p, i) => (i % 2 ? <Bold key={i}>{p}</Bold> : p))}
+    </Animated.Text>
+  );
+}
+
+function Story({ d }: { d: WrappedV2 }) {
+  const { t, locale } = useT();
+  const w = t.wr2;
+  const insets = useSafeAreaInsets();
+  const loc = locale === "nl" ? "nl-BE" : "en-GB";
+  const longDate = (iso: string) => new Intl.DateTimeFormat(loc, { day: "numeric", month: "long", timeZone: "Europe/Brussels" }).format(new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso));
+  const monthName = (iso: string) => new Intl.DateTimeFormat(loc, { month: "long", timeZone: "Europe/Brussels" }).format(new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso));
+  const monthShort = (i: number) => new Intl.DateTimeFormat(loc, { month: "narrow", timeZone: "UTC" }).format(new Date(Date.UTC(2026, i, 15)));
+  const nightShort = (k: string) => `${Number(k.slice(8, 10))}/${Number(k.slice(5, 7))}`;
+  const label = d.edition === "xmas" ? `${w.xmasLabel} · ${d.crewName}` : `${format(w.yearLabel, { y: d.year })} · ${d.crewName}`;
+
+  const slides = ORDER.filter((k) => {
+    if (k === "partner") return !!d.partner;
+    if (k === "nemesis") return !!(d.nemesis || d.victim);
+    if (k === "streak") return !!d.streak;
+    if (k === "badges") return d.badges.n > 0;
+    return true;
+  });
+  const n = slides.length;
   const [i, setI] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [started, setStarted] = useState(false);
-  const n = 7;
-  const next = useCallback(() => setI((x) => Math.min(n - 1, x + 1)), []);
+  const key = slides[i];
+  const slot = ORDER.indexOf(key);
+  const bg = BG[d.edition][slot];
+  const fg = FG[slot];
+  const light = bg === CREAM || bg === "#ffbf2e";
+  const next = useCallback(() => setI((x) => Math.min(n - 1, x + 1)), [n]);
   const prev = () => setI((x) => Math.max(0, x - 1));
 
+  // The running bar of the current slide; at its end, the next slide.
+  const prog = useSharedValue(0);
   useEffect(() => {
-    if (!started || paused || i === n - 1) return;
-    const id = setTimeout(next, DURS[i]);
-    return () => clearTimeout(id);
-  }, [i, paused, started, next]);
+    cancelAnimation(prog);
+    prog.set(0);
+    if (i < n - 1) prog.set(withTiming(1, { duration: SLIDE_MS, easing: Easing.linear }, (done) => done && runOnJS(next)()));
+  }, [i, n, next, prog]);
+  const barStyle = useAnimatedStyle(() => ({ width: `${prog.get() * 100}%` }));
 
-  const look = i === 5 ? [TYPE_LOOK[d.type.key].bg, TYPE_LOOK[d.type.key].fg] : THEMES[i];
-  const [bg, fg] = look;
-  const season = format(d.season.half === "autumn" ? W.seasonAutumn : W.seasonSpring, { year: d.season.year });
-  const days = W.days.split("|");
-  const type = W.types[d.type.key];
-  const big = (s: object = {}) => [styles.big, { color: fg }, s];
-  const txt = (s: object = {}) => [styles.body, { color: fg }, s];
-  const kick = (s: object = {}) => [styles.kicker, { color: fg, opacity: 0.75 }, s];
+  const big = (text: string | number, size: number, color?: string) => (
+    <Animated.Text entering={ZoomIn.delay(150).duration(600)} style={[styles.huge, { fontSize: size, lineHeight: size * 0.92, color: color ?? fg }]} numberOfLines={3} adjustsFontSizeToFit>
+      {text}
+    </Animated.Text>
+  );
+  const kick = (text: string) => (
+    <Animated.Text entering={FadeIn.duration(500)} style={[styles.kicker, { color: fg }]}>
+      {text}
+    </Animated.Text>
+  );
 
-  const shareCard = () =>
-    void Share.share({
-      message: [
-        `${W.kicker} · ${season}`,
-        `${d.name} — ${type.name}`,
-        `${d.games} ${W.games} · ${d.wins}–${d.losses} · ${d.winRate}%`,
-        d.duo ? `${W.duoYou} ${d.duo.partner}: ${d.duo.wins}–${d.duo.losses}` : null,
-        `${W.eloPeak} ${d.eloPeak} · ${W.mamas} ${d.mamas}`,
-        format(W.rankLine, { crew: d.crewName, rank: d.rank }),
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    });
+  async function share() {
+    const lines = [
+      `${d.edition === "xmas" ? w.xmasLabel : format(w.yearLabel, { y: d.year })} · ${d.name} · ${d.crewName}`,
+      `${d.games} ${w.cardGames} · ${d.winPct}% ${w.cardWon} · ${d.mamas} ${w.cardMamas}${d.streak ? ` · ${d.streak.n} ${w.cardStreak}` : ""}`,
+      d.partner ? `${w.cardPartner} ${d.partner.name}` : "",
+      d.nemesis ? `${w.cardNemesis} ${d.nemesis.name}` : "",
+      format(w.cardRank, { r: d.rank, crew: d.crewName }),
+    ].filter(Boolean);
+    await Share.share({ message: lines.join("\n") }).catch(() => {});
+  }
+
+  let body: ReactNode = null;
+  if (key === "intro") {
+    body = (
+      <>
+        <Animated.View entering={FadeInDown.delay(50).duration(1000)} style={{ position: "absolute", right: 30, top: 96 + insets.top - 47 }}>
+          <SvgXml xml={CAP_FLYING} width={200} height={166} />
+        </Animated.View>
+        <View style={[styles.block, { position: "absolute", bottom: 120 }]}>
+          {kick(w.kicker)}
+          {big(d.edition === "xmas" ? w.introXmas : format(w.introYear, { y: d.year }), 84)}
+          <Text style={[styles.line, { color: fg, fontFamily: fonts.bodySemi }]}>{`${d.name} · ${d.crewName}`}</Text>
+        </View>
+      </>
+    );
+  } else if (key === "games") {
+    const max = Math.max(1, ...d.buckets.map((b) => b.n));
+    body = (
+      <View style={[styles.block, { marginTop: 140 }]}>
+        {kick(w.played)}
+        {big(d.games, 170)}
+        <Rich text={format(w.playedLine, { n: d.nights, e: d.everyDays.toLocaleString(loc) })} style={{ color: fg }} />
+        <View style={{ marginTop: 18, gap: 6 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 5, height: 150 }}>
+            {d.buckets.map((b, k) => {
+              const topB = b.n === max;
+              return (
+                <Animated.View key={b.key} entering={FadeInDown.delay(800 + k * 60)} style={{ flex: 1, alignItems: "center", gap: 3 }}>
+                  <Text style={{ fontFamily: fonts.bodyBold, fontSize: 12, color: INK, opacity: topB ? 1 : 0.6 }}>{b.n}</Text>
+                  <View style={{ width: "100%", height: Math.max(8, Math.round((b.n / max) * 124)), borderRadius: 4, backgroundColor: topB ? INK : "rgba(11,13,12,0.28)" }} />
+                </Animated.View>
+              );
+            })}
+          </View>
+          <View style={{ flexDirection: "row", gap: 5 }}>
+            {d.buckets.map((b) => (
+              <Text key={b.key} style={{ flex: 1, textAlign: "center", fontFamily: fonts.bodySemi, fontSize: 11, color: INK, opacity: 0.7 }}>
+                {d.edition === "year" ? monthShort(Number(b.key)) : nightShort(b.key)}
+              </Text>
+            ))}
+          </View>
+          {d.busiest && (
+            <Text style={[styles.small, { color: INK }]}>
+              {d.edition === "year"
+                ? format(w.busiestMonth, { m: monthName(`${d.year}-${String(Number(d.busiest.key) + 1).padStart(2, "0")}-15`), n: d.busiest.n })
+                : format(w.busiestNight, { d: longDate(d.busiest.key), n: d.busiest.n })}
+            </Text>
+          )}
+        </View>
+      </View>
+    );
+  } else if (key === "won") {
+    const c = d.elo.curve;
+    const lo = Math.min(...c);
+    const hi = Math.max(...c);
+    const path = c.map((v, k) => `${k ? "L" : "M"}${((k / Math.max(1, c.length - 1)) * 320).toFixed(1)} ${(110 - ((v - lo) / Math.max(1, hi - lo)) * 100).toFixed(1)}`).join(" ");
+    body = (
+      <View style={[styles.block, { marginTop: 170 }]}>
+        {kick(w.won)}
+        {big(`${d.winPct}%`, 150)}
+        <Rich
+          text={format(d.elo.peakAt ? w.wonLine : w.wonLineNoPeak, { a: d.elo.start, b: d.elo.end, p: d.elo.peak, m: d.elo.peakAt ? (d.edition === "year" ? monthName(d.elo.peakAt) : longDate(d.elo.peakAt)) : "" })}
+          style={{ color: fg }}
+        />
+        <Animated.View entering={FadeIn.delay(900)} style={{ marginTop: 18 }}>
+          <Svg width="100%" height={120} viewBox="0 0 320 120" preserveAspectRatio="none">
+            <Path d={path} fill="none" stroke={INK} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+          </Svg>
+        </Animated.View>
+      </View>
+    );
+  } else if (key === "mama") {
+    body = (
+      <>
+        <Animated.View entering={FadeInDown.delay(50).duration(1000)} style={{ position: "absolute", right: 24, top: 120 + insets.top - 47 }}>
+          <SvgXml xml={CAP_TOP_WHITE} width={170} height={141} />
+        </Animated.View>
+        <View style={[styles.block, { marginTop: 300 }]}>
+          {kick(w.mamaCount)}
+          {big(d.mamas, 170)}
+          <Rich text={d.bestMamaNight ? format(w.mamaLine, { n: d.bestMamaNight.n, d: longDate(d.bestMamaNight.night) }) : w.mamaLineNone} style={{ color: fg }} />
+          {d.mamaRank > 0 && d.mamas > 0 && <Text style={[styles.tag, { color: fg, borderColor: fg }]}>{format(w.inCrew, { r: d.mamaRank, crew: d.crewName })}</Text>}
+        </View>
+      </>
+    );
+  } else if (key === "partner" && d.partner) {
+    body = (
+      <View style={[styles.block, { marginTop: 180 }]}>
+        {kick(w.partner)}
+        {big(d.partner.name.toUpperCase(), 88)}
+        <Rich text={format(w.partnerLine, { g: d.partner.games, p: d.partner.winPct })} style={{ color: fg }} />
+        <Animated.View entering={FadeInDown.delay(900)} style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+          {[
+            [d.partner.games, w.cardGames],
+            [d.partner.wins, w.wins],
+            [d.partner.mamas, w.cardMamas],
+          ].map(([v, l]) => (
+            <View key={String(l)} style={styles.statBox}>
+              <Text style={[styles.statNum, { color: fg }]}>{v}</Text>
+              <Text style={[styles.small, { color: fg, opacity: 0.8 }]}>{l}</Text>
+            </View>
+          ))}
+        </Animated.View>
+      </View>
+    );
+  } else if (key === "nemesis") {
+    body = (
+      <View style={[styles.block, { marginTop: 150, gap: 40 }]}>
+        {d.nemesis && (
+          <View style={{ gap: 12 }}>
+            {kick(w.nemesis)}
+            {big(d.nemesis.name.toUpperCase(), 104, "#ff6b5b")}
+            <Rich text={format(w.nemesisLine, { n: d.nemesis.n })} style={{ color: fg }} />
+          </View>
+        )}
+        {d.victim && (
+          <Animated.View entering={FadeInDown.delay(1100)} style={{ gap: 10 }}>
+            <Text style={[styles.kicker, { color: fg }]}>{w.victim}</Text>
+            <Text style={[styles.huge, { fontSize: 64, lineHeight: 60, color: colors.mint }]}>{d.victim.name.toUpperCase()}</Text>
+            <Text style={[styles.line, { color: fg }]}>{format(w.victimLine, { n: d.victim.n })}</Text>
+          </Animated.View>
+        )}
+      </View>
+    );
+  } else if (key === "streak" && d.streak) {
+    body = (
+      <View style={[styles.block, { marginTop: 190 }]}>
+        {kick(w.streak)}
+        {big(d.streak.n, 220)}
+        <Rich text={format(w.streakLine, { a: longDate(d.streak.from), b: longDate(d.streak.to) })} style={{ color: fg }} />
+        <View style={{ flexDirection: "row", gap: 4, marginTop: 14 }}>
+          {Array.from({ length: Math.min(d.streak.n, 20) }).map((_, k) => (
+            <Animated.View key={k} entering={ZoomIn.delay(900 + k * 80)} style={{ flex: 1, height: 14, borderRadius: 4, backgroundColor: INK }} />
+          ))}
+        </View>
+      </View>
+    );
+  } else if (key === "badges") {
+    body = (
+      <View style={[styles.block, { marginTop: 150 }]}>
+        {kick(w.badges)}
+        {big(d.badges.n, 150)}
+        <Rich text={d.badges.rarest ? format(w.badgesLine, { name: d.badges.rarest.name, p: d.badges.rarest.rarity }) : w.badgesLineNone} style={{ color: fg }} />
+        <View style={{ flexDirection: "row", gap: 14, marginTop: 18 }}>
+          {d.badges.icons.map((id, k) => (
+            <Animated.View key={id} entering={ZoomIn.delay(900 + k * 150)}>
+              <BadgeIcon id={id} got size={84} />
+            </Animated.View>
+          ))}
+        </View>
+      </View>
+    );
+  } else if (key === "spot") {
+    const pod = [d.podium[1], d.podium[0], d.podium[2]];
+    body = (
+      <View style={[styles.block, { marginTop: 150 }]}>
+        {kick(format(w.spot, { crew: d.crewName }))}
+        {big(`#${d.rank}`, 170)}
+        <Rich
+          text={
+            d.rank === 1
+              ? format(w.spotFirst, { n: d.of })
+              : d.above.length === 1
+                ? format(w.spotOne, { n: d.of, name: d.above[0] })
+                : format(w.spotMany, { n: d.of, k: d.above.length })
+          }
+          style={{ color: fg }}
+        />
+        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10, marginTop: 24 }}>
+          {pod.map((p, k) =>
+            p ? (
+              <View key={p.name + k} style={{ flex: 1, alignItems: "center", gap: 8 }}>
+                <Text style={{ fontFamily: fonts.bodyBold, fontSize: 17, color: fg }} numberOfLines={1}>
+                  {p.name}
+                </Text>
+                <Animated.View
+                  entering={FadeInDown.delay([900, 1300, 600][k])}
+                  style={{ alignSelf: "stretch", height: [120, 160, 90][k], borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingTop: 10, alignItems: "center", backgroundColor: ["#ffffff", "rgba(255,255,255,0.75)", "rgba(255,255,255,0.5)"][k] }}
+                >
+                  <Text style={{ fontFamily: fonts.display, fontSize: 34, color: "#e3101e" }}>{p.rank}</Text>
+                </Animated.View>
+              </View>
+            ) : (
+              <View key={k} style={{ flex: 1 }} />
+            ),
+          )}
+        </View>
+      </View>
+    );
+  } else if (key === "share") {
+    body = (
+      <>
+        <Animated.View entering={ZoomIn.delay(100).duration(700)} style={styles.card}>
+          <View style={{ gap: 2 }}>
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {d.edition === "xmas" ? w.cardXmas : format(w.cardYear, { y: d.year })}
+            </Text>
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 14, color: INK }}>{`${d.name} · ${d.crewName}`}</Text>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 14 }}>
+            {[
+              [d.games, w.cardGames, INK],
+              [`${d.winPct}%`, w.cardWon, INK],
+              [d.mamas, w.cardMamas, "#c40d19"],
+              [d.streak?.n ?? 0, w.cardStreak, INK],
+            ].map(([v, l, c]) => (
+              <View key={String(l)} style={{ width: "50%" }}>
+                <Text style={[styles.cardNum, { color: String(c) }]}>{v}</Text>
+                <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: INK }}>{l}</Text>
+              </View>
+            ))}
+          </View>
+          <View style={{ height: 1, backgroundColor: "rgba(0,0,0,0.2)" }} />
+          <View style={{ gap: 6 }}>
+            {d.partner && (
+              <Text style={styles.cardLine}>
+                {`${w.cardPartner} `}
+                <Bold>{d.partner.name}</Bold>
+              </Text>
+            )}
+            {d.nemesis && (
+              <Text style={styles.cardLine}>
+                {`${w.cardNemesis} `}
+                <Bold>{d.nemesis.name}</Bold>
+              </Text>
+            )}
+            <Text style={styles.cardLine}>
+              {`${w.cardRankLabel} `}
+              <Bold>{format(w.cardRank, { r: d.rank, crew: d.crewName })}</Bold>
+            </Text>
+          </View>
+        </Animated.View>
+        <View style={styles.actions}>
+          <Pressable onPress={share} accessibilityRole="button" style={styles.shareBtn}>
+            <Text style={{ fontFamily: fonts.bodyBold, fontSize: 16, color: INK }}>{w.share}</Text>
+          </Pressable>
+          <Pressable onPress={() => setI(0)} accessibilityRole="button" style={{ height: 40, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontFamily: fonts.bodySemi, fontSize: 14, color: colors.muted }}>{w.again}</Text>
+          </Pressable>
+        </View>
+      </>
+    );
+  }
 
   return (
-    <View style={[styles.screen, { backgroundColor: bg }]}>
-      <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
+    <View style={[styles.fill, { backgroundColor: bg }]}>
+      <Animated.View key={key} entering={FadeIn.duration(350)} style={StyleSheet.absoluteFill}>
+        {body}
+      </Animated.View>
+      {key !== "share" && (
+        <>
+          <Pressable onPress={prev} accessibilityLabel={w.prev} style={[styles.tap, { top: insets.top + 60, left: 0, width: "30%" }]} />
+          <Pressable onPress={next} accessibilityLabel={w.next} style={[styles.tap, { top: insets.top + 60, right: 0, width: "70%" }]} />
+        </>
+      )}
+      <View style={[styles.chrome, { paddingTop: insets.top }]} pointerEvents="box-none">
         <View style={styles.bars}>
-          {Array.from({ length: n }, (_, k) => (
-            <View key={k} style={[styles.seg, { backgroundColor: fg === INK ? "rgba(14,14,15,0.2)" : "rgba(255,255,255,0.25)" }]}>
-              <View style={{ height: "100%", width: k < i ? "100%" : k === i && (started || i > 0) ? "100%" : "0%", backgroundColor: fg, opacity: k === i ? 0.9 : 1 }} />
+          {slides.map((s, k) => (
+            <View key={s} style={[styles.bar, { backgroundColor: light ? "rgba(0,0,0,0.2)" : "rgba(255,255,255,0.3)" }]}>
+              {k < i && <View style={[StyleSheet.absoluteFill, { backgroundColor: light ? INK : "#ffffff" }]} />}
+              {k === i && <Animated.View style={[{ height: "100%", backgroundColor: light ? INK : "#ffffff" }, i < n - 1 ? barStyle : { width: "100%" }]} />}
             </View>
           ))}
         </View>
-        <View style={styles.top}>
-          <Text style={kick()}>{`${W.kicker} · ${season}`}</Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Pressable onPress={() => setPaused((p) => !p)} accessibilityLabel={paused ? W.play : W.pause} style={styles.icon} hitSlop={6}>
-              <Text style={{ color: fg, fontSize: 14 }}>{paused ? "▶" : "❚❚"}</Text>
-            </Pressable>
-            <Pressable onPress={() => router.back()} accessibilityLabel={W.close} style={styles.icon} hitSlop={6}>
-              <Text style={{ color: fg, fontSize: 16 }}>✕</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={{ flex: 1 }}>
-          <Animated.View key={i} entering={FadeIn.duration(400)} style={styles.slide}>
-            {i === 0 && (
-              <>
-                <Animated.Text entering={ZoomIn.springify().damping(9)} style={big({ fontSize: Math.min(110, width * 0.27) })}>
-                  {W.introA}
-                  {"\n"}
-                  <Text style={{ color: GOLD }}>{W.introB}</Text>
-                  {W.introC}
-                </Animated.Text>
-                <Text style={txt({ fontSize: 19, fontFamily: fonts.bodySemi })}>{format(W.introLine, { name: d.name })}</Text>
-                <Text style={txt({ opacity: 0.7 })}>{format(W.introSub, { games: d.crewGames })}</Text>
-                {!started && (
-                  <Pressable onPress={() => setStarted(true)} style={[styles.cta, { backgroundColor: GOLD, marginTop: 20 }]}>
-                    <Text style={styles.ctaText}>{W.start}</Text>
-                  </Pressable>
-                )}
-              </>
-            )}
-            {i === 1 && (
-              <>
-                <Text style={txt({ fontSize: 20 })}>{W.gamesLead}</Text>
-                <Animated.Text entering={ZoomIn.springify()} style={big({ fontSize: 160, lineHeight: 160 })}>
-                  {d.games}
-                </Animated.Text>
-                <Text style={kick({ fontSize: 22 })}>{W.games}</Text>
-                <Text style={txt()}>{format(W.gamesShare, { pct: d.share, total: d.crewGames, crew: d.crewName })}</Text>
-                <View style={{ flexDirection: "row", gap: 24, marginTop: 16 }}>
-                  {(
-                    [
-                      [d.wins, W.won],
-                      [d.losses, W.lost],
-                      [`${d.winRate}%`, W.winRate],
-                    ] as const
-                  ).map(([v, k]) => (
-                    <Animated.View key={k} entering={FadeInDown.delay(400)}>
-                      <Text style={big({ fontSize: 40 })}>{v}</Text>
-                      <Text style={kick()}>{k}</Text>
-                    </Animated.View>
-                  ))}
-                </View>
-              </>
-            )}
-            {i === 2 && (
-              <>
-                <Text style={txt({ fontSize: 20 })}>{W.duoLead}</Text>
-                {d.duo ? (
-                  <>
-                    <Animated.Text entering={ZoomIn.springify()} style={big({ fontSize: 64 })}>
-                      {W.duoYou}
-                      {"\n"}
-                      {d.duo.partner}
-                    </Animated.Text>
-                    <View style={{ flexDirection: "row", gap: 24, marginTop: 12 }}>
-                      <View>
-                        <Text style={big({ fontSize: 44 })}>{`${d.duo.wins}–${d.duo.losses}`}</Text>
-                        <Text style={kick()}>{W.duoRecord}</Text>
-                      </View>
-                      <View>
-                        <Text style={big({ fontSize: 44 })}>{`${d.duo.winRate}%`}</Text>
-                        <Text style={kick()}>{W.duoWin}</Text>
-                      </View>
-                    </View>
-                    {d.duo.bestStreak >= 2 && <Text style={txt()}>{format(W.duoStreak, { n: d.duo.bestStreak })}</Text>}
-                    <Text style={txt({ opacity: 0.7 })}>{format(W.duoFoot, { n: d.duo.wins + d.duo.losses })}</Text>
-                  </>
-                ) : (
-                  <Text style={txt({ fontSize: 22 })}>{W.duoNone}</Text>
-                )}
-              </>
-            )}
-            {i === 3 && (
-              <>
-                <Text style={txt({ fontSize: 20 })}>{W.hourLead}</Text>
-                <Animated.Text entering={ZoomIn.springify()} style={big({ fontSize: 72, color: GOLD })}>
-                  {d.hour.time}
-                </Animated.Text>
-                <Text style={txt()}>{format(W.hourBody, { day: days[d.hour.weekday] ?? "" })}</Text>
-                <View style={{ gap: 4, marginTop: 12 }}>
-                  {d.hour.heat.map((row, wd) => (
-                    <View key={wd} style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
-                      <Text style={[styles.small, { width: 34, color: fg }]}>{W.daysShort.split("|")[wd]}</Text>
-                      {row.map((v, h) => (
-                        <View key={h} style={{ flex: 1, height: 18, borderRadius: 4, backgroundColor: GOLD, opacity: 0.08 + Math.min(1, v) * 0.92 }} />
-                      ))}
-                    </View>
-                  ))}
-                  <View style={{ flexDirection: "row", gap: 4, paddingLeft: 38 }}>
-                    {HOURS.map((h) => (
-                      <Text key={h} style={[styles.small, { flex: 1, textAlign: "center", color: fg }]}>
-                        {h}
-                      </Text>
-                    ))}
-                  </View>
-                </View>
-                <Text style={txt({ marginTop: 8 })}>
-                  <Text style={{ fontFamily: fonts.display, fontSize: 28 }}>{d.hour.recordNight}</Text>
-                  {` ${W.recordNight}`}
-                </Text>
-              </>
-            )}
-            {i === 4 && (
-              <>
-                <Text style={txt({ fontSize: 20 })}>{W.highlightsLead}</Text>
-                <Text style={big({ fontSize: 48 })}>{W.highlightsTitle}</Text>
-                {d.highlights.length === 0 ? (
-                  <Text style={txt()}>{W.highlightsNone}</Text>
-                ) : (
-                  <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-                    {d.highlights.map((h, k) => (
-                      <Animated.View key={h.gameId} entering={ZoomIn.delay(k * 250)} style={{ flex: 1, gap: 4 }}>
-                        <Image source={{ uri: apiUrl(h.src), headers: authHeaders() }} style={styles.photo} contentFit="cover" />
-                        <Text style={[styles.small, { color: fg }]}>{format(W.reactions, { n: h.reactions })}</Text>
-                      </Animated.View>
-                    ))}
-                  </View>
-                )}
-                <Text style={txt({ opacity: 0.7 })}>{W.highlightsBy}</Text>
-              </>
-            )}
-            {i === 5 && (
-              <>
-                <Text style={txt({ fontSize: 20 })}>{W.typeLead}</Text>
-                <Animated.Text entering={ZoomIn.springify().damping(8)} style={{ fontSize: 80 }}>
-                  {TYPE_LOOK[d.type.key].icon}
-                </Animated.Text>
-                <Text style={big({ fontSize: 56 })}>{type.name}</Text>
-                <Text style={txt({ fontSize: 17 })}>{type.body}</Text>
-                <View style={{ flexDirection: "row", gap: 24, marginTop: 8 }}>
-                  <View>
-                    <Text style={big({ fontSize: 36 })}>{d.type.a}</Text>
-                    <Text style={kick()}>{type.a}</Text>
-                  </View>
-                  <View>
-                    <Text style={big({ fontSize: 36 })}>{d.type.b}</Text>
-                    <Text style={kick()}>{type.b}</Text>
-                  </View>
-                </View>
-                <Text style={txt({ opacity: 0.75, fontSize: 13 })}>{`${W.whyType} ${type.why}`}</Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                  {type.chips.split("|").map((c) => (
-                    <Text key={c} style={[styles.chip, { color: fg, borderColor: fg }]}>
-                      {c}
-                    </Text>
-                  ))}
-                </View>
-              </>
-            )}
-            {i === 6 && (
-              <>
-                <View style={styles.card}>
-                  <Text style={[styles.kicker, { color: GOLD }]}>{`${W.kicker} · ${season}`}</Text>
-                  <Text style={[styles.big, { fontSize: 48, color: "#fff" }]}>{d.name}</Text>
-                  <Text style={[styles.body, { color: colors.soft }]}>{format(W.rankLine, { crew: d.crewName, rank: d.rank })}</Text>
-                  <View style={[styles.typeBox, { backgroundColor: TYPE_LOOK[d.type.key].bg }]}>
-                    <Text style={[styles.kicker, { color: TYPE_LOOK[d.type.key].fg }]}>{W.typeLabel}</Text>
-                    <Text style={[styles.big, { fontSize: 28, color: TYPE_LOOK[d.type.key].fg }]}>{`${TYPE_LOOK[d.type.key].icon} ${type.name}`}</Text>
-                  </View>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 12 }}>
-                    {(
-                      [
-                        [d.games, W.games],
-                        [`${d.winRate}%`, W.winRate],
-                        [d.eloPeak, W.eloPeak],
-                        [d.mamas, W.mamas],
-                        [d.hour.time, W.shussHour],
-                        [`${d.wins}–${d.losses}`, `${W.won}–${W.lost}`],
-                      ] as const
-                    ).map(([v, k]) => (
-                      <View key={k} style={{ width: "33%" }}>
-                        <Text style={[styles.big, { fontSize: 26, color: "#fff" }]}>{v}</Text>
-                        <Text style={[styles.kicker, { fontSize: 10, color: colors.muted }]}>{k}</Text>
-                      </View>
-                    ))}
-                  </View>
-                  {d.topPartners.length > 0 && <Text style={[styles.small, { color: colors.soft }]}>{`${W.topPartners}: ${d.topPartners.join(", ")}`}</Text>}
-                  {d.topNights.length > 0 && (
-                    <Text style={[styles.small, { color: colors.soft }]}>{`${W.topNights}: ${d.topNights.map((x) => `${x.night} (${x.wins}–${x.losses})`).join(" · ")}`}</Text>
-                  )}
-                </View>
-                <Pressable onPress={shareCard} style={[styles.cta, { backgroundColor: GOLD }]}>
-                  <Text style={styles.ctaText}>{W.share}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => {
-                    setI(0);
-                    setStarted(true);
-                  }}
-                  style={{ alignItems: "center", paddingVertical: 10 }}
-                >
-                  <Text style={[styles.kicker, { color: fg }]}>{W.again}</Text>
-                </Pressable>
-              </>
-            )}
-          </Animated.View>
-          {(started || i > 0) && i < n - 1 && (
-            <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-              <View style={{ flex: 1, flexDirection: "row" }}>
-                <Pressable style={{ flex: 1 }} onPress={prev} accessibilityLabel={W.prev} />
-                <Pressable style={{ flex: 2 }} onPress={next} accessibilityLabel={W.next} />
-              </View>
-            </View>
-          )}
-          {i === n - 1 && (
-            <Pressable style={{ position: "absolute", left: 0, top: 0, bottom: 200, width: "30%" }} onPress={prev} accessibilityLabel={W.prev} />
-          )}
-        </View>
-      </SafeAreaView>
+        <TopClose color={light ? INK : CREAM} label={label} />
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
-  kicker: { fontFamily: fonts.headBold, fontSize: 12, letterSpacing: 2, color: colors.muted, textTransform: "uppercase" },
-  pickTitle: { fontFamily: fonts.display, fontSize: 44, lineHeight: 44, color: colors.cream, textTransform: "uppercase" },
-  body: { fontFamily: fonts.body, fontSize: 15, lineHeight: 22, color: colors.cream },
-  small: { fontFamily: fonts.body, fontSize: 12, color: colors.muted },
-  crewRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, borderRadius: 16, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },
-  crewTile: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.raised, alignItems: "center", justifyContent: "center" },
-  bar: { width: 240, height: 10, borderRadius: 999, backgroundColor: colors.chip, overflow: "hidden", marginTop: 12 },
-  cta: { height: 56, borderRadius: 999, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },
-  ctaText: { fontFamily: fonts.bodyBold, fontSize: 16, color: INK },
+  fill: { flex: 1 },
+  center: { flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 28, gap: 14 },
+  chrome: { position: "absolute", left: 0, right: 0, top: 0, zIndex: 10, elevation: 10 },
   bars: { flexDirection: "row", gap: 4, paddingHorizontal: 12, paddingTop: 8 },
-  seg: { flex: 1, height: 3, borderRadius: 2, overflow: "hidden" },
-  top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10 },
-  icon: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(127,127,127,0.18)", alignItems: "center", justifyContent: "center" },
-  slide: { flex: 1, paddingHorizontal: 24, justifyContent: "center", gap: 12 },
-  big: { fontFamily: fonts.display, fontSize: 64, lineHeight: 64, textTransform: "uppercase" },
-  photo: { width: "100%", aspectRatio: 3 / 4, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.1)" },
-  chip: { fontFamily: fonts.bodySemi, fontSize: 12, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, overflow: "hidden" },
-  card: { gap: 12, padding: 20, borderRadius: 24, backgroundColor: "#1C1C1D", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)" },
-  typeBox: { padding: 14, borderRadius: 16, gap: 4 },
+  bar: { flex: 1, height: 3, borderRadius: 2, overflow: "hidden" },
+  top: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 8 },
+  topLabel: { flex: 1, fontFamily: fonts.bodyBold, fontSize: 13 },
+  closeBtn: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  tap: { position: "absolute", bottom: 120 },
+  block: { left: 28, right: 28, position: "absolute", gap: 14 },
+  kicker: { fontFamily: fonts.bodyBold, fontSize: 15, letterSpacing: 2.1, textTransform: "uppercase" },
+  huge: { fontFamily: fonts.display, textTransform: "uppercase" },
+  line: { fontFamily: fonts.bodyMedium, fontSize: 21, lineHeight: 28, maxWidth: 320 },
+  small: { fontFamily: fonts.bodySemi, fontSize: 13 },
+  tag: { alignSelf: "flex-start", marginTop: 4, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1.5, overflow: "hidden", fontFamily: fonts.bodyBold, fontSize: 14 },
+  statBox: { flex: 1, padding: 12, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.1)" },
+  statNum: { fontFamily: fonts.display, fontSize: 34 },
+  progress: { width: "80%", height: 8, borderRadius: 4, overflow: "hidden", backgroundColor: "rgba(255,255,255,0.2)" },
+  card: { position: "absolute", left: 24, right: 24, top: 118, padding: 24, borderRadius: 26, backgroundColor: "#ffbf2e", gap: 14 },
+  cardTitle: { fontFamily: fonts.display, fontSize: 26, color: INK },
+  cardNum: { fontFamily: fonts.display, fontSize: 48, lineHeight: 50 },
+  cardLine: { fontFamily: fonts.body, fontSize: 16, color: INK },
+  actions: { position: "absolute", left: 24, right: 24, bottom: 40, gap: 10 },
+  shareBtn: { height: 52, borderRadius: 14, backgroundColor: CREAM, alignItems: "center", justifyContent: "center" },
 });

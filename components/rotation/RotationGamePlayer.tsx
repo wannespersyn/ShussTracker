@@ -24,7 +24,7 @@ export function RotationGamePlayer({
   teamB,
   beta,
   rules,
-}: Readonly<{ rotationId: string; rotationGameId: string; teamA: Side; teamB: Side; beta: { start: boolean; celebrations: boolean; mat: boolean }; rules?: Ruleset }>) {
+}: Readonly<{ rotationId: string; rotationGameId: string; teamA: Side; teamB: Side; beta: { start: boolean; celebrations: boolean }; rules?: Ruleset }>) {
   const team = (side: Side, i: number, label: string): Duo => ({
     id: label,
     label: side.map((p) => firstName(p.name)).join(" & "),

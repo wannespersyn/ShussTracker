@@ -14,6 +14,7 @@ export type RotationResponse = {
   rotation: RotationView;
   crew: { id: string; name: string } | null;
   canManage: boolean;
+  canDelete?: boolean;
   roster: { id: string; name: string; isGuest: boolean; elo: number; games: number }[];
 };
 

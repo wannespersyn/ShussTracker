@@ -669,3 +669,23 @@
 body:has([data-hide-nav]) [data-bottom-nav] {
   display: none;
 }
+
+/* Website screenshots (landing page): show the dark or the light one to
+ * match the site theme (components/site/SiteChrome ThemedShot). */
+.shot-light {
+  display: none !important;
+}
+:root[data-theme="light"] .shot-light {
+  display: block !important;
+}
+:root[data-theme="light"] .shot-dark {
+  display: none !important;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] .shot-light {
+    display: block !important;
+  }
+  :root[data-theme="system"] .shot-dark {
+    display: none !important;
+  }
+}

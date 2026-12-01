@@ -1,13 +1,14 @@
 /**
  * Manage an Americano — Route: /americano/[rotationId]/manage
  *
- * For whoever started it or the crew owner, while it's running: mats,
+ * For whoever started it or a crew admin, while it's running: mats,
  * rounds, line-up and standings order (RotationManage).
  */
 import { notFound, redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { groupMembers, groups } from "@/lib/db/schema";
+import { groupMembers } from "@/lib/db/schema";
+import { isCrewAdmin } from "@/lib/db/crew-roles";
 import { requireGroupMember, requireSession } from "@/lib/db/authz";
 import { getRotation } from "@/lib/db/rotations";
 import { rotationProgress } from "@/lib/rotation-view";
@@ -24,11 +25,11 @@ export default async function ManageRotationPage({ params }: Readonly<{ params: 
   } catch {
     notFound();
   }
-  const [crew, members] = await Promise.all([
-    db.query.groups.findFirst({ where: eq(groups.id, rotation.groupId), columns: { createdBy: true } }),
+  const [isAdmin, members] = await Promise.all([
+    isCrewAdmin(rotation.groupId, userId),
     db.query.groupMembers.findMany({ where: eq(groupMembers.groupId, rotation.groupId), with: { user: { columns: { id: true, name: true } } } }),
   ]);
-  if (rotation.createdBy !== userId && crew?.createdBy !== userId) notFound();
+  if (rotation.createdBy !== userId && !isAdmin) notFound();
   if (rotation.status === "completed") redirect(`/americano/${rotationId}`);
 
   return (

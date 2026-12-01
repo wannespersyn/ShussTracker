@@ -41,7 +41,8 @@ export function CrewEventRow({ e, ev, date }: Readonly<{ e: CrewEvent; ev: Dicti
   );
 }
 
-export function NewEventButtons({ crewId, ev }: Readonly<{ crewId: string; ev: Dictionary["ev"] }>) {
+/** `pro`: false shows a PRO pill (the setup pages show the Crew Pro lock). */
+export function NewEventButtons({ crewId, ev, pro = true }: Readonly<{ crewId: string; ev: Dictionary["ev"]; pro?: boolean }>) {
   return (
     <div className="grid grid-cols-2 gap-2">
       {(
@@ -56,6 +57,7 @@ export function NewEventButtons({ crewId, ev }: Readonly<{ crewId: string; ev: D
               <path d="M12 5v14M5 12h14" />
             </svg>
             {label}
+            {!pro && <span className="ml-auto px-1.5 py-0.5 rounded-sm bg-amber text-ink font-heading font-extrabold text-[11px] tracking-[0.1em]">PRO</span>}
           </span>
           <span className="font-body text-xs leading-snug text-muted">{sub}</span>
         </Link>

@@ -8,7 +8,7 @@
 "use server";
 
 import { requireGroupMember, requireUserId } from "@/lib/db/authz";
-import { hasBeta } from "@/lib/db/beta";
+import { canUseCamera } from "@/lib/db/camera-access";
 import {
   addCameraThrow,
   armCamera,
@@ -47,7 +47,7 @@ const clean = (s: Spot[]) => s.map((p) => ({ x: Math.round(p.x * 10) / 10, y: Ma
 
 export async function startCameraSessionAction(groupId: string, share = false) {
   const userId = await requireUserId();
-  if (!(await hasBeta(userId, "camera"))) throw new Error("Camera beta is off");
+  if (!(await canUseCamera(userId))) throw new Error("The camera is invite-only");
   return startCameraSession(userId, groupId, share === true);
 }
 

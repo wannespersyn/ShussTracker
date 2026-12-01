@@ -225,6 +225,34 @@
       "when": 1794919453679,
       "tag": "0031_crew_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795458174209,
+      "tag": "0032_pro_camera_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795714713350,
+      "tag": "0033_feedback_screenshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1795714773350,
+      "tag": "0034_crew_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1795976246355,
+      "tag": "0035_tournaments_v2_push",
+      "breakpoints": true
     }
   ]
 }

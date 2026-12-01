@@ -18,7 +18,7 @@ import type { RotationView } from "@/lib/db/rotations";
 import type { RotationStanding } from "@shared/rotation";
 import { formOf, matsNow, rotationAwards, rotationProgress, type RotationAward } from "@/lib/rotation-view";
 import { format, type Dictionary } from "@/lib/i18n";
-import { colors, fonts, radius } from "@/theme";
+import { colors, fonts, radius, goldA, withAlpha, creamA } from "@/theme";
 
 type R = Dictionary["rot"];
 type Names = (id: string) => string;
@@ -71,7 +71,7 @@ export function RoundProgress({ v, R, big = false }: { v: RotationView; R: R; bi
       <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
         <Text style={[s.roundBig, big && { fontSize: 56 }]}>
           {format(R.roundOf, { n: p.current })}
-          <Text style={{ color: "#5b6460" }}>{` / ${p.rounds}`}</Text>
+          <Text style={{ color: colors.dimmer }}>{` / ${p.rounds}`}</Text>
         </Text>
         <Text style={[s.kicker, big && { fontSize: 18 }]}>{format(R.gamesOf, { p: p.played, t: p.total })}</Text>
       </View>
@@ -111,7 +111,7 @@ function DuoAvatars({ names }: { names: string[] }) {
   return (
     <View style={{ flexDirection: "row" }}>
       {names.map((n, i) => (
-        <View key={i} style={[s.avatar, i > 0 && { marginLeft: -12, backgroundColor: "#343b3e" }]}>
+        <View key={i} style={[s.avatar, i > 0 && { marginLeft: -12, backgroundColor: colors.chip }]}>
           <Text style={s.avatarText}>{initials(n)}</Text>
         </View>
       ))}
@@ -193,7 +193,7 @@ export function LiveTab({ v, R, name, userId, onSeeAll }: { v: RotationView; R: 
               <Text numberOfLines={1} style={[s.body, { flex: 1, color: colors.soft, fontSize: 14 }]}>
                 {g.a.map(name).join(" & ")}
               </Text>
-              <Text style={[s.kicker, { color: "#5b6460" }]}>{R.vs}</Text>
+              <Text style={[s.kicker, { color: colors.dimmer }]}>{R.vs}</Text>
               <Text numberOfLines={1} style={[s.body, { flex: 1, color: colors.soft, fontSize: 14, textAlign: "right" }]}>
                 {g.b.map(name).join(" & ")}
               </Text>
@@ -277,7 +277,7 @@ export function StandingsTable({ v, R, name, userId }: { v: RotationView; R: R; 
       {v.standings.map((st, i) => {
         const f = (form[st.userId] ?? []).slice(-5);
         return (
-          <View key={st.userId} style={[s.row, s.rowLine, st.userId === userId && { backgroundColor: "rgba(255,182,39,0.08)" }]}>
+          <View key={st.userId} style={[s.row, s.rowLine, st.userId === userId && { backgroundColor: goldA(0.08) }]}>
             <Text style={[s.num, { width: 24 }, i === 0 && st.games > 0 ? { color: colors.gold } : { color: colors.muted }]}>{i + 1}</Text>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Text numberOfLines={1} style={[s.body, { fontFamily: fonts.bodySemi }]}>
@@ -286,13 +286,13 @@ export function StandingsTable({ v, R, name, userId }: { v: RotationView; R: R; 
               </Text>
               <View style={{ flexDirection: "row", gap: 3 }}>
                 {f.map((x, k) => (
-                  <View key={k} style={{ width: 14, height: 5, borderRadius: 2, backgroundColor: x === "W" ? colors.gold : "#3a4245" }} />
+                  <View key={k} style={{ width: 14, height: 5, borderRadius: 2, backgroundColor: x === "W" ? colors.gold : colors.loss }} />
                 ))}
               </View>
             </View>
             <Text style={[s.num, s.cWl]}>{`${st.wins}–${st.losses}`}</Text>
             <Text style={[s.body, s.cPct, { color: colors.soft, fontSize: 14 }]}>{st.games ? String(st.winPct) : "—"}</Text>
-            <Text style={[s.num, s.cMama, { color: st.mama > 0 ? colors.red : "#5b6460" }]}>{st.mama}</Text>
+            <Text style={[s.num, s.cMama, { color: st.mama > 0 ? colors.red : colors.dimmer }]}>{st.mama}</Text>
             {hasSips && (
               <Text style={[s.num, s.cSips, { fontSize: 16, color: st.sips > 0 ? colors.mint : st.sips < 0 ? colors.redPale : colors.muted }]}>
                 {`${st.sips > 0 ? "+" : ""}${st.sips}`}
@@ -325,7 +325,7 @@ export function RoundsTab({ v, R, name, finishSlot }: { v: RotationView; R: R; n
           <View key={r} style={{ gap: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Text style={[s.duo, { fontSize: 20, flex: 0 }]}>{format(R.round, { n: r })}</Text>
-              <Text style={[s.badge, live ? { backgroundColor: "rgba(255,107,91,0.16)", color: colors.redPale } : null]}>{live ? R.busy : R.finished}</Text>
+              <Text style={[s.badge, live ? { backgroundColor: withAlpha(colors.red, 0.16), color: colors.redPale } : null]}>{live ? R.busy : R.finished}</Text>
               <View style={s.hr} />
             </View>
             {list.map((g, i) => {
@@ -350,14 +350,14 @@ export function RoundsTab({ v, R, name, finishSlot }: { v: RotationView; R: R; n
                   key={g.id}
                   disabled={!g.gameId}
                   onPress={() => g.gameId && router.push({ pathname: "/game/[id]", params: { id: g.gameId } })}
-                  style={[s.result, !g.played && { borderColor: "rgba(255,182,39,0.4)" }]}
+                  style={[s.result, !g.played && { borderColor: goldA(0.4) }]}
                 >
                   <Text style={[s.kicker, { width: 44 }]}>{format(R.mat, { n: i + 1 })}</Text>
                   <View style={{ flex: 1, gap: 6 }}>
                     {side(g.a, res, g.kruipA)}
                     {side(g.b, res === null ? null : !res, g.kruipB)}
                   </View>
-                  {g.gameId && <Text style={{ color: "#5b6460", fontSize: 16 }}>›</Text>}
+                  {g.gameId && <Text style={{ color: colors.dimmer, fontSize: 16 }}>›</Text>}
                 </Pressable>
               );
             })}
@@ -445,7 +445,7 @@ export function FinalView({ v, R, name, userId, actions }: { v: RotationView; R:
       <View style={s.table}>
         <Text style={[s.kicker, { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 }]}>{R.finalTable}</Text>
         {v.standings.map((st, i) => (
-          <View key={st.userId} style={[s.row, s.rowLine, st.userId === userId && { backgroundColor: "rgba(255,182,39,0.08)" }]}>
+          <View key={st.userId} style={[s.row, s.rowLine, st.userId === userId && { backgroundColor: goldA(0.08) }]}>
             <Text style={[s.num, { width: 24, color: medal[i] ?? colors.muted }]}>{i + 1}</Text>
             <Text numberOfLines={1} style={[s.body, { flex: 1, fontFamily: fonts.bodySemi }]}>
               {st.userId === userId ? format(R.you, { name: name(st.userId) }) : name(st.userId)}
@@ -477,13 +477,13 @@ const s = StyleSheet.create({
   tabText: { fontFamily: fonts.headBold, fontSize: 15, letterSpacing: 1.1, color: colors.muted },
   avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.chip, borderWidth: 3, borderColor: colors.deep, alignItems: "center", justifyContent: "center" },
   avatarText: { fontFamily: fonts.display, fontSize: 13, color: colors.cream },
-  matCard: { borderRadius: 20, backgroundColor: colors.deep, borderWidth: 1, borderColor: "rgba(255,182,39,0.4)", overflow: "hidden" },
-  matHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10, backgroundColor: "rgba(255,182,39,0.1)", borderBottomWidth: 1, borderBottomColor: "rgba(255,182,39,0.2)" },
+  matCard: { borderRadius: 20, backgroundColor: colors.deep, borderWidth: 1, borderColor: goldA(0.4), overflow: "hidden" },
+  matHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10, backgroundColor: goldA(0.1), borderBottomWidth: 1, borderBottomColor: goldA(0.2) },
   hr: { flex: 1, height: 1, backgroundColor: colors.line },
   duo: { flex: 1, fontFamily: fonts.display, fontSize: 24, color: colors.cream, textTransform: "uppercase" },
   primary: { height: 50, borderRadius: 14, backgroundColor: colors.gold, alignItems: "center", justifyContent: "center" },
   primaryText: { fontFamily: fonts.headBold, fontSize: 18, letterSpacing: 1.1, color: colors.ink },
-  rest: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: colors.deep, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(243,241,234,0.18)" },
+  rest: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: colors.deep, borderWidth: 1, borderStyle: "dashed", borderColor: creamA(0.18) },
   queue: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },
   top3: { flex: 1, gap: 4, padding: 12, borderRadius: 14, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },
   num: { fontFamily: fonts.headBold, fontSize: 17, color: colors.cream },
@@ -492,7 +492,7 @@ const s = StyleSheet.create({
   blockN: { fontFamily: fonts.display, fontSize: 30, color: colors.cream },
   table: { borderRadius: 18, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
-  rowLine: { borderTopWidth: 1, borderTopColor: "rgba(243,241,234,0.06)" },
+  rowLine: { borderTopWidth: 1, borderTopColor: creamA(0.06) },
   th: { fontFamily: fonts.headBold, fontSize: 11, letterSpacing: 1.3, color: colors.muted },
   cWl: { width: 46, textAlign: "right" },
   cPct: { width: 36, textAlign: "right" },
@@ -503,7 +503,7 @@ const s = StyleSheet.create({
   chip: { width: 22, height: 22, borderRadius: 6, alignItems: "center", justifyContent: "center" },
   chipText: { fontFamily: fonts.headBold, fontSize: 12, color: colors.muted },
   result: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },
-  left: { alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: "rgba(243,241,234,0.18)" },
+  left: { alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: creamA(0.18) },
   champ: { borderRadius: 22, backgroundColor: colors.gold, paddingHorizontal: 20, paddingTop: 22, paddingBottom: 20, gap: 6, overflow: "hidden" },
   champName: { fontFamily: fonts.display, fontSize: 72, lineHeight: 70, color: colors.ink, textTransform: "uppercase" },
   award: { width: "48.5%", gap: 6, padding: 14, borderRadius: 16, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },

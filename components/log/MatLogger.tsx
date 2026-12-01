@@ -51,12 +51,15 @@ export function MatLogger({
   onSave,
   onClose,
   groupId,
+  camera,
   rules,
 }: Readonly<{
   /** The crew's game and house rules; Leberschuss defaults when missing. */
   rules?: Ruleset;
   /** The crew, to find a live camera to link (beta). */
   groupId?: string;
+  /** Camera logger allowed (app admin or granted by one); hides 📹 otherwise. */
+  camera?: boolean;
   teams: Duo[];
   names: Record<string, string>;
   saving?: boolean;
@@ -415,7 +418,7 @@ export function MatLogger({
               <svg viewBox="0 0 24 24" className="w-4.5 h-4.5" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
             </button>
           )}
-          {groupId && (
+          {groupId && camera && (
             <button type="button" onClick={openCams} aria-label={M.camBtn} className={cn("w-9 h-9 shrink-0 rounded-pill border flex items-center justify-center text-[16px]", cam ? "bg-red/20 border-red/60" : "bg-surface-raised border-line")}>
               📹
             </button>

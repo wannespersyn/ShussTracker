@@ -7,9 +7,6 @@
  * standings. Requires crew membership.
  */
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { groups } from "@/lib/db/schema";
 import { requireGroupMember, requireSession } from "@/lib/db/authz";
 import { getRotation } from "@/lib/db/rotations";
 import { firstName } from "@/lib/insights";
@@ -30,7 +27,8 @@ import {
   StandingsTable,
   type RotationTab,
 } from "@/components/rotation/RotationScreens";
-import { finishRotationAction } from "../actions";
+import { deleteRotationAction, finishRotationAction } from "../actions";
+import { isCrewAdmin } from "@/lib/db/game-permissions";
 
 export default async function RotationPage({
   params,
@@ -46,14 +44,17 @@ export default async function RotationPage({
   } catch {
     notFound();
   }
-  const [t, crew] = await Promise.all([getT(), db.query.groups.findFirst({ where: eq(groups.id, rotation.groupId), columns: { createdBy: true } })]);
+  const [t, mayDelete] = await Promise.all([
+    getT(),
+    isCrewAdmin(rotation.groupId, userId),
+  ]);
   const R = t.rot;
   const nameOf = new Map(rotation.players.map((p) => [p.id, firstName(p.name)]));
   const name = (id: string) => nameOf.get(id) ?? t.more.player;
   const base = `/americano/${rotation.id}`;
   const live = rotation.status !== "completed";
   const tab: RotationTab = tabParam === "standings" || tabParam === "rounds" ? tabParam : "live";
-  const mayFinish = live && (rotation.createdBy === userId || crew?.createdBy === userId);
+  const mayFinish = live && (rotation.createdBy === userId || mayDelete);
   const champ = rotation.standings.find((s) => s.games > 0);
 
   const finish = mayFinish ? (
@@ -106,6 +107,16 @@ export default async function RotationPage({
       )}
 
       {tab === "rounds" && <RoundsTab v={rotation} R={R} name={name} finishSlot={finish} />}
+
+      {mayDelete && (
+        <div className="flex justify-center pt-2">
+          <ConfirmForm action={deleteRotationAction.bind(null, rotation.id)} confirmMessage={R.deleteConfirm}>
+            <button type="submit" className="h-10 px-4 rounded-pill border border-red-pale/45 text-red-pale font-heading font-bold text-sm tracking-[0.08em]">
+              {R.delete}
+            </button>
+          </ConfirmForm>
+        </div>
+      )}
     </Screen>
   );
 }

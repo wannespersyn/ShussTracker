@@ -3,7 +3,8 @@
  *
  * The signed-in player's dashboard for their active crew (remembered choice,
  * else most active): rank, streak, recent nights and quick actions, with a
- * crew switcher when they're in more than one crew.
+ * crew dropdown in the header when they're in more than one crew. From 1 Dec
+ * to 6 Jan: a hat on the logo and a link to the Christmas leaderboard.
  */
 import Link from "next/link";
 import { requireSession } from "@/lib/db/authz";
@@ -16,6 +17,8 @@ import { firstName } from "@/lib/insights";
 import { cn } from "@/lib/cn";
 import { hasBeta } from "@/lib/db/beta";
 import { streakTier } from "@/lib/streak-tier";
+import { daysLeft, xmasSeasonAt, xmasWrappedOpen } from "@/lib/season";
+import { Snowflake, XmasHat } from "@/components/xmas/Xmas";
 import { LinkButton } from "@/components/ui";
 import {
   FlameIcon,
@@ -41,11 +44,14 @@ export default async function HomePage({
   const userId = session.user.id;
   const [{ crew: crewParam }, t, locale, flair] = await Promise.all([searchParams, getT(), getLocale(), getFlair()]);
   const { crews, crew } = await getActiveCrew(userId, crewParam);
+  const season = crew?.xmas === false ? null : xmasSeasonAt();
+  const christmas = season !== null;
 
   const header = (
     <header className="flex items-center justify-between h-11">
       <div className="flex items-center gap-2.5">
-        <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+        <span className="relative w-[30px] h-[30px] shrink-0">
+          <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
           <circle
             cx="15"
             cy="15"
@@ -57,20 +63,22 @@ export default async function HomePage({
           />
           <circle cx="15" cy="15" r="8" fill="var(--color-amber-fill)" />
         </svg>
+          {christmas && <XmasHat width={26} className="absolute -top-3 left-1.5" />}
+        </span>
         <span className="font-heading font-extrabold text-[22px] tracking-[0.06em]">
           SHUSSAPP
         </span>
       </div>
       <div className="flex items-center gap-2">
         {crew && (
-          <Link
-            href="/crews"
-            aria-label={t.home.switchCrew}
-            className="h-9 px-3 rounded-pill bg-surface-panel border border-line-strong text-cream font-body font-semibold text-[13px] flex items-center gap-1.5 max-w-40"
-          >
-            <span className="truncate">{crew.name}</span>
-            <ChevronRightIcon className="w-3.5 h-3.5 rotate-90 shrink-0" />
-          </Link>
+          <CrewSwitcher
+            crews={crews}
+            currentId={crew.id}
+            currentName={crew.name}
+            next="/home"
+            label={t.home.switchCrew}
+            allLabel={t.crews.title}
+          />
         )}
         <IconButton href="/settings" label={t.settings.title}>
           <SettingsIcon />
@@ -134,7 +142,6 @@ export default async function HomePage({
   return (
     <Screen className={onFire ? cn("on-fire", heat && heat.level > 0 && `heat-${heat.level}`) : undefined}>
       {header}
-      <CrewSwitcher crews={crews} currentId={crew.id} next="/home" label={t.home.switchCrew} />
 
       {onFire && me?.streak && (
         <section
@@ -286,6 +293,30 @@ export default async function HomePage({
             <strong>{t.ach.streakBreaker}</strong>.
           </span>
         </div>
+      )}
+
+      {crew.xmas !== false && xmasWrappedOpen() && (
+          <Link href={`/crews/${crew.id}/kerst-wrapped`} className="flex items-center gap-3 px-3.5 py-3 rounded-[16px] bg-amber text-ink">
+            <Snowflake size={24} className="shrink-0" />
+            <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+              <span className="font-heading font-extrabold text-[17px] tracking-[0.06em] uppercase">{t.xwrap.ready}</span>
+              <span className="font-body text-xs font-semibold">{t.xwrap.readySub}</span>
+            </span>
+            <ChevronRightIcon className="w-4 h-4" />
+          </Link>
+      )}
+
+      {season && (
+        <Link href={`/crews/${crew.id}`} className="flex items-center gap-3 px-3.5 py-3 rounded-[16px] border border-gold bg-gold/8 text-cream">
+          <Snowflake size={24} className="text-gold shrink-0" />
+          <span className="flex-1 min-w-0 flex flex-col gap-0.5">
+            <span className="font-heading font-bold text-[15px] tracking-[0.1em] uppercase text-gold">
+              {daysLeft(season) > 0 ? format(t.crew.xmasBanner, { n: daysLeft(season) }) : t.crew.xmasBannerLast}
+            </span>
+            <span className="font-body text-xs text-soft">{t.crew.xmasBannerSub}</span>
+          </span>
+          <ChevronRightIcon className="w-4 h-4 text-muted" />
+        </Link>
       )}
 
       {lastSession && !onFire && (

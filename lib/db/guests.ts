@@ -1,4 +1,12 @@
+/**
+ * Guests
+ *
+ * Players without an account that a crew member adds by name, their claim
+ * codes, and claiming (moving a guest's games onto a real account). A free
+ * crew can't grow past FREE_MAX_PLAYERS (lib/plan.ts).
+ */
 import { randomUUID } from "node:crypto";
+import { requireRoomForMember } from "@/lib/db/pro";
 import { and, eq, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { runAtomic } from "@/lib/db/batch";
@@ -20,6 +28,7 @@ async function generateUniqueClaimCode(): Promise<string> {
  * instead. Whoever added them can hand that code to the actual person once
  * they're ready to sign up for real (see claimGuest). */
 export async function addGuestPlayer(groupId: string, name: string): Promise<{ userId: string; claimToken: string }> {
+  await requireRoomForMember(groupId);
   const userId = randomUUID();
   const claimToken = await generateUniqueClaimCode();
   await runAtomic((executor) => [

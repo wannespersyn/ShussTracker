@@ -1,4 +1,13 @@
+/**
+ * Crew data
+ *
+ * Creating, joining, renaming and deleting crews, members and invite codes,
+ * plus the crew's stored settings: game rules (lib/rules.ts) and leaderboard
+ * settings (lib/board.ts), both kept in the `group.rules` JSON.
+ */
 import { getT } from "@/lib/i18n/server";
+import { after } from "next/server";
+import { notifyCrewJoin } from "@/lib/notify";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -7,7 +16,11 @@ import { groups, groupMembers, games } from "@/lib/db/schema";
 import { wilsonLowerBound } from "@/lib/ranking";
 import { computeEloRatings, ELO_BASE } from "@/lib/elo";
 import { generateCode } from "@/lib/codes";
-import { parseRuleset, type Ruleset } from "@/lib/rules";
+import { parseRuleset, type GameKind, type Ruleset } from "@/lib/rules";
+import { parseBoardSettings, type BoardSettings } from "@/lib/board";
+import { crewIsPro, crewMemberCount } from "@/lib/db/pro";
+import { FREE_MAX_PLAYERS } from "@/lib/plan";
+import { format } from "@/lib/i18n";
 
 function isToday(date: Date) {
   const now = new Date();
@@ -31,7 +44,7 @@ export async function createCrewForUser(userId: string, name: string) {
 
   await runAtomic((executor) => [
     executor.insert(groups).values({ id: groupId, name, inviteCode, createdBy: userId }),
-    executor.insert(groupMembers).values({ groupId, userId }),
+    executor.insert(groupMembers).values({ groupId, userId, role: "admin" }),
   ]);
 
   return groupId;
@@ -54,10 +67,25 @@ export async function joinCrewByCode(
     .where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.userId, userId)))
     .limit(1);
   if (!existing) {
+    // Free crews stop at FREE_MAX_PLAYERS (lib/plan.ts).
+    if (!(await crewIsPro(group.id)) && (await crewMemberCount(group.id)) >= FREE_MAX_PLAYERS) {
+      return { error: format(t.pro.full, { n: FREE_MAX_PLAYERS }) };
+    }
     await db.insert(groupMembers).values({ groupId: group.id, userId });
+    after(() => notifyCrewJoin(group.id, userId).catch(() => {}));
   }
 
   return { groupId: group.id };
+}
+
+/** What a crew code points to, before joining: name, game and size. Null
+ * for an unknown code. */
+export async function previewCrewByCode(rawCode: string): Promise<{ crewId: string; name: string; game: GameKind; members: number } | null> {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) return null;
+  const [group] = await db.select().from(groups).where(eq(groups.inviteCode, code)).limit(1);
+  if (!group) return null;
+  return { crewId: group.id, name: group.name, game: parseRuleset(group.rules).game, members: await crewMemberCount(group.id) };
 }
 
 export async function renameCrew(groupId: string, name: string) {
@@ -70,10 +98,35 @@ export async function getCrewRules(groupId: string): Promise<Ruleset> {
   return parseRuleset(row?.rules);
 }
 
-/** Store the crew's rules; anything invalid falls back to the game's defaults. */
+async function rawRules(groupId: string): Promise<Record<string, unknown>> {
+  const [row] = await db.select({ rules: groups.rules }).from(groups).where(eq(groups.id, groupId)).limit(1);
+  return row?.rules !== null && typeof row?.rules === "object" ? (row.rules as Record<string, unknown>) : {};
+}
+
+/** Store the crew's rules; anything invalid falls back to the game's defaults.
+ * Keeps the leaderboard settings stored next to them (lib/board.ts). */
 export async function setCrewRules(groupId: string, rules: unknown): Promise<Ruleset> {
   const parsed = parseRuleset(rules);
-  await db.update(groups).set({ rules: parsed }).where(eq(groups.id, groupId));
+  const current = parseBoardSettings(await rawRules(groupId));
+  await db.update(groups).set({ rules: { ...parsed, board: { metric: current.metric, minGames: current.minGames }, xmas: current.xmas } }).where(eq(groups.id, groupId));
+  return parsed;
+}
+
+/** The crew's leaderboard settings (defaults when never set). */
+export async function getCrewBoard(groupId: string): Promise<BoardSettings> {
+  return parseBoardSettings(await rawRules(groupId));
+}
+
+/** Store the crew's leaderboard settings; the game rules stay as they are. */
+export async function setCrewBoard(groupId: string, board: unknown): Promise<BoardSettings> {
+  const raw = await rawRules(groupId);
+  const b = board !== null && typeof board === "object" ? (board as Record<string, unknown>) : {};
+  const parsed = parseBoardSettings({ board: { metric: b.metric, minGames: b.minGames }, xmas: b.xmas });
+  const hasRules = Object.keys(raw).some((k) => k !== "board" && k !== "xmas");
+  await db
+    .update(groups)
+    .set({ rules: { ...(hasRules ? parseRuleset(raw) : {}), board: { metric: parsed.metric, minGames: parsed.minGames }, xmas: parsed.xmas } })
+    .where(eq(groups.id, groupId));
   return parsed;
 }
 

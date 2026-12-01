@@ -14,6 +14,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { StatsExplorerData } from "@/lib/db/stats";
 import {
@@ -54,8 +55,24 @@ export function StatsPage({
   backHref,
   initialCrewId,
   initialLayout,
-}: Readonly<{ data: StatsExplorerData; currentUserId: string; backHref?: string; initialCrewId?: string; initialLayout: StatsLayout | null }>) {
+  proHref,
+}: Readonly<{
+  data: StatsExplorerData;
+  currentUserId: string;
+  backHref?: string;
+  initialCrewId?: string;
+  initialLayout: StatsLayout | null;
+  /** Set when the player has no Crew Pro: editing screens opens this page instead. */
+  proHref?: string | null;
+}>) {
   const { t, locale } = useT();
+  const router = useRouter();
+  /** Building your own screens is Crew Pro; without it, editing opens the Pro page. */
+  const allowEdit = () => {
+    if (!proHref) return true;
+    router.push(proHref);
+    return false;
+  };
   const sb = t.sb;
   const [now] = useState(() => Date.now());
 
@@ -446,7 +463,7 @@ export function StatsPage({
           )}
           <button
             type="button"
-            onClick={() => setEditing(true)}
+            onClick={() => allowEdit() && setEditing(true)}
             aria-label={sb.edit}
             className="w-11 h-11 shrink-0 rounded-pill bg-surface-panel border border-line-strong text-cream flex items-center justify-center"
           >
@@ -476,6 +493,7 @@ export function StatsPage({
             <button
               type="button"
               onClick={() => {
+                if (!allowEdit()) return;
                 setEditing(true);
                 setCreating(true);
               }}
@@ -501,6 +519,7 @@ export function StatsPage({
                 <button
                   type="button"
                   onClick={() => {
+                    if (!allowEdit()) return;
                     setEditing(true);
                     setLibrary(true);
                   }}

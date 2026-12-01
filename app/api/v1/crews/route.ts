@@ -13,7 +13,7 @@ import { expireCrew } from "@/lib/cache-tags";
 export const GET = api(async (req) => {
   const userId = await requireApiUser(req);
   const crews = await getUserCrews(userId);
-  return { crews: crews.map((c) => ({ ...c, isOwner: c.createdBy === userId })) };
+  return { crews: crews.map((c) => ({ ...c, isOwner: c.createdBy === userId, isAdmin: c.createdBy === userId || c.role === "admin" })) };
 });
 
 export const POST = api(async (req) => {

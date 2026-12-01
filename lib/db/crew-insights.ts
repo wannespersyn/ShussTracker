@@ -1,5 +1,7 @@
 import { cache } from "react";
-import { parseRuleset, type GameKind, type Ruleset } from "@/lib/rules";
+import { parseRuleset, type CenterZone, type GameKind, type Ruleset } from "@/lib/rules";
+import { parseBoardSettings } from "@/lib/board";
+import type { XmasSeason } from "@/lib/season";
 import { eq, sql } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 import { ALL_CREWS_TAG, crewTag } from "@/lib/cache-tags";
@@ -88,21 +90,38 @@ export const getCrewInsights = cache(async (groupId: string): Promise<CrewInsigh
   );
 });
 
+/** The same insights over one season only (e.g. the Christmas leaderboard):
+ * Elo restarts at the base for everyone and only that window's games count. */
+export function getCrewSeasonInsights(groupId: string, season: XmasSeason): Promise<CrewInsights> {
+  return seasonInsights(groupId, season.start.getTime(), season.end.getTime());
+}
+
+/** Memoised per request on plain values (React `cache` compares by identity). */
+const seasonInsights = cache(async (groupId: string, from: number, to: number): Promise<CrewInsights> => {
+  const data = await loadCrewData(groupId);
+  return buildCrewInsights(
+    data.members,
+    data.games.filter((g) => g.playedAt >= from && g.playedAt < to).map((g) => ({ ...g, playedAt: new Date(g.playedAt) })),
+  );
+});
+
 /** `rules`: the crew's game and house rules (lib/rules.ts), already parsed. */
-export type UserCrew = { id: string; name: string; members: number; games: number; lastPlayedAt: Date | null; createdBy: string; rules: Ruleset };
+/** `xmas`: whether the crew shows the Christmas look and board (lib/board.ts). */
+/** `role`: the viewer's role in the crew ("admin" for the owner too). */
+export type UserCrew = { id: string; name: string; members: number; games: number; lastPlayedAt: Date | null; createdBy: string; role: "admin" | "member"; rules: Ruleset; xmas: boolean };
 
 /** The viewer's crews, most active first (most recent game, then size). */
 export const getUserCrews = cache(async (userId: string): Promise<UserCrew[]> => {
   const res = await db.execute(sql`
-    select g.id, g.name, g.created_by as "createdBy", g.rules,
+    select g.id, g.name, g.created_by as "createdBy", m.role, g.rules,
       (select count(*) from "group_member" m2 where m2.group_id = g.id)::int as members,
       (select count(*) from "game" x where x.group_id = g.id)::int as games,
       (select max(played_at) from "game" x where x.group_id = g.id) as "lastPlayedAt"
     from "group_member" m join "group" g on g.id = m.group_id
     where m.user_id = ${userId}
   `);
-  const crews = (res.rows as { id: string; name: string; createdBy: string; members: number; games: number; lastPlayedAt: string | Date | null; rules: unknown }[]).map(
-    (r) => ({ ...r, lastPlayedAt: r.lastPlayedAt ? new Date(r.lastPlayedAt) : null, rules: parseRuleset(r.rules) }),
+  const crews = (res.rows as { id: string; name: string; createdBy: string; role: "admin" | "member"; members: number; games: number; lastPlayedAt: string | Date | null; rules: unknown }[]).map(
+    (r) => ({ ...r, lastPlayedAt: r.lastPlayedAt ? new Date(r.lastPlayedAt) : null, rules: parseRuleset(r.rules), xmas: parseBoardSettings(r.rules).xmas }),
   );
   return crews.sort(
     (a, b) => (b.lastPlayedAt?.getTime() ?? 0) - (a.lastPlayedAt?.getTime() ?? 0) || b.members - a.members,
@@ -113,16 +132,18 @@ export async function getCrew(groupId: string) {
   return db.query.groups.findFirst({ where: eq(groups.id, groupId) });
 }
 
-/** A crew's app theme (Ruleset.theme), cached across requests under the
- * crew's tag — saving the rules invalidates it. Cheap enough for the app
- * shell layout, which runs on every navigation. */
-export function getCrewTheme(groupId: string): Promise<GameKind> {
+/** How a crew looks and talks: app theme and mama/reset wording
+ * (lib/rules.ts), cached across requests under the crew's tag — saving the
+ * rules invalidates it. Cheap enough for layouts that run on every navigation. */
+export type CrewLook = { theme: GameKind; centerZone: CenterZone; xmas: boolean };
+export function getCrewLook(groupId: string): Promise<CrewLook> {
   return unstable_cache(
     async () => {
       const [row] = await db.select({ rules: groups.rules }).from(groups).where(eq(groups.id, groupId)).limit(1);
-      return parseRuleset(row?.rules).theme;
+      const r = parseRuleset(row?.rules);
+      return { theme: r.theme, centerZone: r.centerZone, xmas: parseBoardSettings(row?.rules).xmas };
     },
-    ["crew-theme", groupId],
+    ["crew-look-v2", groupId],
     { tags: [crewTag(groupId)], revalidate: CREW_CACHE_SECONDS },
   )();
 }

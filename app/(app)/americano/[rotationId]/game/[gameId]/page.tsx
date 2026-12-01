@@ -24,10 +24,9 @@ export default async function RotationGamePage({ params }: Readonly<{ params: Pr
   const g = rotation.games.find((x) => x.id === gameId);
   if (!g || g.played || rotation.status === "completed") notFound();
 
-  const [start, celebrations, mat, rules] = await Promise.all([
+  const [start, celebrations, rules] = await Promise.all([
     hasBeta(session.user.id, "start"),
     hasBeta(session.user.id, "celebrations"),
-    hasBeta(session.user.id, "mat"),
     getCrewRules(rotation.groupId),
   ]);
   const name = new Map(rotation.players.map((p) => [p.id, p.name]));
@@ -39,7 +38,7 @@ export default async function RotationGamePage({ params }: Readonly<{ params: Pr
       rotationGameId={g.id}
       teamA={side(g.a)}
       teamB={side(g.b)}
-      beta={{ start, celebrations, mat }}
+      beta={{ start, celebrations }}
       rules={rules}
     />
   );

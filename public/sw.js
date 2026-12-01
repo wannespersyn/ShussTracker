@@ -1,4 +1,4 @@
-const CACHE = "shussapp-v2";
+const CACHE = "shussapp-v3";
 const OFFLINE_FALLBACK = "/onboarding";
 
 self.addEventListener("install", (event) => {

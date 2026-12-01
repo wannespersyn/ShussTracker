@@ -87,7 +87,7 @@ export default function DuosTab() {
                 <Kicker>{t.duo.record}</Kicker>
                 <Text style={styles.record}>
                   <Text style={{ color: colors.gold }}>{duo.wins}</Text>
-                  <Text style={{ color: "#5b6460" }}>–</Text>
+                  <Text style={{ color: colors.dimmer }}>–</Text>
                   {duo.losses}
                 </Text>
               </View>

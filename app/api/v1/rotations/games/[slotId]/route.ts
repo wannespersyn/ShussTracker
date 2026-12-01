@@ -8,7 +8,6 @@
  */
 import { api, badRequest, readJson } from "@/lib/api/http";
 import { requireApiUser } from "@/lib/api/session";
-import { hasBeta } from "@/lib/db/beta";
 import { parseMatLog, parseTeamsAndShots } from "@/lib/services/log-game";
 import { playRotationGameAs } from "@/lib/services/rotations";
 
@@ -19,7 +18,7 @@ export const POST = api<Ctx>(async (req, { params }) => {
   const { slotId } = await params;
   const body = await readJson(req);
   const { teams, shots } = parseTeamsAndShots(body, "4");
-  const mat = body.mat !== undefined && (await hasBeta(userId, "mat")) ? parseMatLog(body.mat, teams.flatMap((t) => t.playerIds)) : undefined;
+  const mat = body.mat !== undefined ? parseMatLog(body.mat, teams.flatMap((t) => t.playerIds)) : undefined;
   try {
     const out = await playRotationGameAs(userId, { rotationGameId: slotId, teams, shotsByPlayer: shots, mat });
     return Response.json(out, { status: 201 });

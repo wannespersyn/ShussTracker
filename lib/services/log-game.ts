@@ -8,14 +8,13 @@
  * CreateGameInput ready for createGameRecord.
  *
  * Exports: parseLogGameInput, parseTeamsAndShots, parseMatLog
- * Notes: the mat log is only kept for users with the "mat" beta on.
+ * Notes: the mat log is kept for everyone (no longer a beta), except on the 8-mat.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { groupMembers } from "@/lib/db/schema";
 import type { CreateGameInput, FieldHit, GameTeamInput, ShotInput } from "@/lib/db/games";
 import type { MatGameLog } from "@/lib/mat";
-import { hasBeta } from "@/lib/db/beta";
 import { badRequest } from "@/lib/api/http";
 
 const MATS = { "2": { teams: 2, size: 1 }, "4": { teams: 2, size: 2 }, "8": { teams: 4, size: 2 } } as const;
@@ -35,7 +34,7 @@ export async function parseLogGameInput(body: Record<string, unknown>, createdBy
     .where(and(eq(groupMembers.groupId, groupId), inArray(groupMembers.userId, playerIds)));
   if (members.length !== playerIds.length) throw badRequest("Every player must be a member of the crew");
 
-  const mat = matType !== "8" && body.mat !== undefined && (await hasBeta(createdBy, "mat")) ? parseMatLog(body.mat, playerIds) : undefined;
+  const mat = matType !== "8" && body.mat !== undefined ? parseMatLog(body.mat, playerIds) : undefined;
   return { groupId, createdBy, matType: matType as CreateGameInput["matType"], teams, shotsByPlayer: shots, mat };
 }
 
