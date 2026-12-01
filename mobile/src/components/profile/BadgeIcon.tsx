@@ -2,7 +2,7 @@
  * BadgeIcon
  *
  * A badge as the design draws it (Achievements – alle badges): the badge's
- * own art from badge-art.ts, a hexagon frame whose shape and colour tell
+ * own art from lib/badge-art.ts, a hexagon frame whose shape and colour tell
  * the rarity (Common bronze, Rare ice blue with wings, Epic purple with
  * blades, Legendary gold with laurels, Christmas red, Shame grey) around
  * its cap emblem. Locked badges are drawn grey at 35%, as in the design's
@@ -13,7 +13,7 @@
 import { memo } from "react";
 import { SvgXml } from "react-native-svg";
 import type { BadgeCat, BadgeTier } from "@/api/types";
-import { BADGE_ART, BADGE_CAPS, BADGE_VIEWBOX } from "@/components/profile/badge-art";
+import { BADGE_ART, BADGE_CAPS, BADGE_VIEWBOX } from "@shared/badge-art";
 
 export const TIER_COLOR: Record<BadgeTier, string> = {
   common: "#e08a3a",
