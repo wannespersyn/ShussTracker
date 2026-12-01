@@ -10,7 +10,9 @@
     "ios": {
       "bundleIdentifier": "app.shussapp",
       "usesAppleSignIn": true,
-      "supportsTablet": false
+      "supportsTablet": false,
+      "config": { "usesNonExemptEncryption": false }
+
     },
     "android": {
       "package": "app.shussapp",

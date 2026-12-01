@@ -155,7 +155,7 @@ function Story({ d }: { d: WrappedV2 }) {
     prog.set(0);
     if (i < n - 1) prog.set(withTiming(1, { duration: SLIDE_MS, easing: Easing.linear }, (done) => done && runOnJS(next)()));
   }, [i, n, next, prog]);
-  const barStyle = useAnimatedStyle(() => ({ width: `${prog.get() * 100}%` }));
+  const barStyle = useAnimatedStyle(() => ({ width: `${(prog.get() * 100).toFixed(2)}%` }));
 
   const big = (text: string | number, size: number, color?: string) => (
     <Animated.Text entering={ZoomIn.delay(150).duration(600)} style={[styles.huge, { fontSize: size, lineHeight: size * 0.92, color: color ?? fg }]} numberOfLines={3} adjustsFontSizeToFit>

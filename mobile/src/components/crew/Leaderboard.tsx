@@ -61,7 +61,10 @@ function RankSlide({ move, children }: { move: number; children: ReactNode }) {
     y.set(withDelay(300, withTiming(0, { duration: 700, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })));
     if (move > 0) glow.set(withDelay(300, withSequence(withTiming(1, { duration: 400 }), withTiming(0, { duration: 1000 }))));
   }, [glow, move, reduced, y]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }], backgroundColor: `rgba(127,224,168,${0.14 * glow.get()})` }));
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateY: y.get() }],
+    backgroundColor: `rgba(127,224,168,${(0.14 * Math.min(1, Math.max(0, glow.get()))).toFixed(3)})`,
+  }));
   return <Animated.View style={[{ zIndex: move > 0 ? 2 : 1 }, style]}>{children}</Animated.View>;
 }
 
