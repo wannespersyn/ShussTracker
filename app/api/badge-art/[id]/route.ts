@@ -1,13 +1,13 @@
 /**
  * /api/badge-art/{id}.png
  *
- * One badge drawing (design rij 5, mobile/src/components/profile/badge-art.ts)
+ * One badge drawing (design rij 5, lib/badge-art.ts)
  * as a 1024×512 PNG on the dark badge card — the picture of the expanded
  * "New badge" push on Android (design PushNotifications). Public and
  * cached for a year: the art only changes with a new id.
  */
 import sharp from "sharp";
-import { BADGE_ART, BADGE_CAPS, BADGE_VIEWBOX } from "../../../../mobile/src/components/profile/badge-art";
+import { BADGE_ART, BADGE_CAPS, BADGE_VIEWBOX } from "@/lib/badge-art";
 
 export const runtime = "nodejs";
 

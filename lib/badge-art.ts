@@ -5,6 +5,8 @@
  * hexagon frame per rarity tier around an emblem built from the cap
  * drawings. Copied from the design canvas; generated, do not edit by hand.
  *
+ * Shared by web (app/api/badge-art) and app (@shared/badge-art).
+ *
  * Exports: BADGE_VIEWBOX, BADGE_CAPS, BADGE_ART
  */
 export const BADGE_VIEWBOX = "-4 -4 128 134";
