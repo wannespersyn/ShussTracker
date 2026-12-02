@@ -2,7 +2,7 @@
  * App i18n
  *
  * Uses the website's dictionaries (../lib/i18n in the repo root) so web and
- * app share one set of EN/NL copy. Picks the device language on first run;
+ * app share one set of EN/NL/DE copy. Picks the device language on first run;
  * a choice in the Me tab is remembered. Also tells the API client which
  * language to send (errors, achievements and pushes follow it). BeerToss
  * crews see "reset" where Leberschuss says "mama" (setCenterZone, set by the
@@ -15,15 +15,18 @@ import { getLocales } from "expo-localization";
 import * as SecureStore from "expo-secure-store";
 import { en } from "@i18n/dictionaries/en";
 import { nl } from "@i18n/dictionaries/nl";
+import { de } from "@i18n/dictionaries/de";
 import { withCenterZone } from "@i18n/terms";
 import type { CenterZone } from "@shared/rules";
 import { setApiLocale } from "@/api/client";
 
-export const LOCALES = ["en", "nl"] as const;
+export const LOCALES = ["en", "nl", "de"] as const;
 export type Locale = (typeof LOCALES)[number];
 export type Dictionary = typeof en;
-const DICTS: Record<Locale, Dictionary> = { en, nl: nl as Dictionary };
+const DICTS: Record<Locale, Dictionary> = { en, nl: nl as Dictionary, de: de as Dictionary };
 const KEY = "shussapp.locale";
+
+export { intlLocale } from "@i18n/config";
 
 export function format(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (_, k: string) => String(values[k] ?? `{${k}}`));
@@ -44,7 +47,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     SecureStore.getItemAsync(KEY)
       .then((v) => {
-        if (v === "en" || v === "nl") setLocaleState(v);
+        if ((LOCALES as readonly string[]).includes(v ?? "")) setLocaleState(v as Locale);
       })
       .catch(() => {});
   }, []);

@@ -5,10 +5,10 @@
  * 16 px from the sides with Home, Crew, Log a game, Stats and Me; the active
  * tab sits in a tinted pill in the accent colour. Built with Expo Router's
  * headless tabs (expo-router/ui). "Log a game" is a full-screen flow, so the
- * bar hides while that tab is open. The first-time tour (lib/tour.tsx)
- * sits on top of everything.
+ * bar hides while that tab is open. Starts the first-time tour (lib/tour.tsx)
+ * the first time the app opens (once per user per phone).
  */
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import { usePathname } from "expo-router";
 import { TabList, TabSlot, Tabs, TabTrigger, type TabTriggerSlotProps } from "expo-router/ui";
@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import { useT } from "@/lib/i18n";
 import { usePushNotifications } from "@/lib/push";
-import { TourOverlay } from "@/lib/tour";
+import { useTour } from "@/lib/tour";
 import { colors, fonts, goldA } from "@/theme";
 
 const ICONS: Record<string, (c: string) => ReactNode> = {
@@ -81,6 +81,10 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const path = usePathname();
   const hide = path === "/log" || path.startsWith("/log?");
+  const { requestTour } = useTour();
+  useEffect(() => {
+    requestTour();
+  }, [requestTour]);
 
   return (
     <Tabs style={{ flex: 1, backgroundColor: colors.surface }}>
@@ -102,7 +106,6 @@ export default function TabsLayout() {
           <TabButton icon="me" label={t.nav.me} />
         </TabTrigger>
       </TabList>
-      <TourOverlay />
     </Tabs>
   );
 }

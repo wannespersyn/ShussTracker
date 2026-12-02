@@ -49,18 +49,20 @@ export type WrappedV2 = {
 
 export const WRAPPED_NEED: Record<WrappedEdition, number> = { year: 10, xmas: 3 };
 
-/** The window of an edition: [start, end). Year = calendar year in UTC. */
+/** The window of an edition: [start, end). Year = calendar year in Brussels
+ * (midnight there is 23:00 UTC in winter), so it runs until 31 Dec 23:59. */
 export function wrappedWindow(edition: WrappedEdition, year: number): { start: Date; end: Date } {
   if (edition === "xmas") {
     const s = xmasSeasonFor(year);
     return { start: s.start, end: s.end };
   }
-  return { start: new Date(Date.UTC(year, 0, 1)), end: new Date(Date.UTC(year + 1, 0, 1)) };
+  return { start: new Date(Date.UTC(year - 1, 11, 31, 23)), end: new Date(Date.UTC(year, 11, 31, 23)) };
 }
 
-/** From when the edition can be watched: Christmas on 6 January, the year on 1 January after it. */
+/** From when the edition can be watched: Christmas on 6 January; the year
+ * already on 26 December (Brussels), live until the year ends (31 Dec 23:59). */
 export function wrappedOpensAt(edition: WrappedEdition, year: number): Date {
-  return edition === "xmas" ? xmasWrappedFrom(xmasSeasonFor(year)) : new Date(Date.UTC(year + 1, 0, 1));
+  return edition === "xmas" ? xmasWrappedFrom(xmasSeasonFor(year)) : new Date(Date.UTC(year, 11, 25, 23));
 }
 
 export function computeWrappedV2(

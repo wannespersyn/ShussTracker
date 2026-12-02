@@ -2,7 +2,7 @@
  * Once-only pushes on a date (design PushNotifications, rij 8), run by the
  * daily cron (app/api/cron/push): the start of the Christmas season (Crew
  * news, 1 Dec) and "Your Wrapped is ready" (Christmas on 6 Jan, the year on
- * 1 Jan; only players with enough games, WRAPPED_NEED). Each broadcast is
+ * 26 Dec; only players with enough games, WRAPPED_NEED). Each broadcast is
  * claimed in push_sent first, so a second run sends nothing.
  *
  * Exports: runDailyPushes
@@ -66,6 +66,7 @@ async function wrappedReady(edition: WrappedEdition, year: number, now: Date): P
 /** Everything due today; returns what was sent (for the cron log). */
 export async function runDailyPushes(now = new Date()): Promise<string[]> {
   const y = now.getUTCFullYear();
-  const done = await Promise.all([xmasStart(now), wrappedReady("year", y - 1, now), wrappedReady("xmas", y - 1, now)]);
+  // The year edition opens on 26 Dec of that same year; Christmas on 6 Jan of the next.
+  const done = await Promise.all([xmasStart(now), wrappedReady("year", y, now), wrappedReady("xmas", y - 1, now)]);
   return done.filter((x): x is string => !!x);
 }

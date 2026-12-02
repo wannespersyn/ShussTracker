@@ -100,6 +100,8 @@ export type CrewDetail = {
   season: { key: string; start: string; end: string; daysLeft: number } | null;
   /** That season's board (Elo from 1000); Pro crews only, else null. */
   seasonInsights: CrewDetail["insights"] | null;
+  /** Christmas card "Deck the tree" during the season: the crew's mama (of `need`) and yours. */
+  tree: { mama: number; need: number; mine: number; got: boolean } | null;
   guests: { id: string; name: string; claimToken: string | null }[];
   tournaments: { id: string; name: string; format: string; status: "setup" | "active" | "completed" | "paused"; createdAt: string }[];
   events: CrewEvent[];
@@ -269,8 +271,25 @@ export type ProfileExtras = {
   eloMonth: number;
 };
 
-export type BadgeTier = "common" | "rare" | "epic" | "legendary" | "christmas" | "shame";
-export type BadgeCat = "streak" | "games" | "mama" | "social" | "shame" | "xmas";
+export type BadgeTier = "common" | "rare" | "epic" | "legendary" | "mythic" | "christmas" | "shame";
+export type BadgeCat = "streak" | "days" | "form" | "games" | "mama" | "social" | "shame" | "xmas" | "card";
+/** Christmas card (badges v2.1): 5 challenges + Christmas Star, 1 Dec – 6 Jan (lib/badge-rules.ts). */
+export type XmasCard = {
+  year: number;
+  rows: { id: "snowball" | "reindeer-sleigh" | "deck-the-tree" | "mistletoe" | "three-kings"; have: number; need: number; got: boolean; at: string | null }[];
+  star: { have: number; got: boolean; at: string | null };
+  snowDay: number;
+  snowWins: number;
+  mistletoeWith: string | null;
+  crewMama: number;
+  myMama: number;
+  kingsFrom: string;
+  /** True while the season runs. */
+  open: boolean;
+  daysLeft: number;
+  /** Three Kings opens on 1 Jan. */
+  kingsOpen: boolean;
+};
 export type Badge = { id: string; cat: BadgeCat; tier: BadgeTier; name: string; desc: string; have: number; need: number; got: boolean; rarity: number; at: string | null };
 /** GET /api/v1/crews/{id}/badges */
 export type CrewBadges = {
@@ -281,10 +300,11 @@ export type CrewBadges = {
   points: number;
   rank: number;
   board: { userId: string; name: string; points: number; got: number; best: string | null; me: boolean }[];
+  card: XmasCard | null;
 };
 
 /** GET /api/v1/me/badges — your badges over all your crews. */
-export type MyBadges = { badges: Badge[]; got: number; total: number; points: number; crews: number };
+export type MyBadges = { badges: Badge[]; got: number; total: number; points: number; crews: number; card: XmasCard | null };
 
 export type WrappedEdition = "year" | "xmas";
 export type WrappedRef = { edition: WrappedEdition; year: number };

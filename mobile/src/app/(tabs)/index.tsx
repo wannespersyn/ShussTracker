@@ -3,27 +3,33 @@
  *
  * The signed-in player's dashboard in the selected crew, built to the design
  * (Home, EmptyHome, LoadingHome): header with SHUSSAPP, the crew pill, the
- * bell (opens settings until the notifications screen exists) and Settings; your standing (season and crew size, rank with the Christmas
+ * bell (opens the notifications inbox; red dot while there are unread ones) and Settings; your standing (season and crew size, rank with the Christmas
  * hat when you're #1 in December, Elo, your Elo over the last 20 games, win
  * %, games, mamas and the last 10); the Christmas board banner (1 Dec – 6
- * Jan); a live tournament or Americano; "Who's chasing you" (you and the
- * players around you, with a bar for each Elo); the last session; and the
+ * Jan) with the Christmas card bar "Deck the tree · crew" under it (crew
+ * mama of 24; tap = Achievements); a live tournament or Americano; "Who's chasing you" (you and the
+ * players around you, sorted like the crew's leaderboard — the crew's
+ * default sort — with a bar and the value of that metric); the last session; and the
  * surprise of the night (an upset from the feed). Cards fade in one after
  * the other. Without games: the empty state; while loading: skeletons.
  * Pull to refresh. Snow at the top in the Christmas look.
  *
- * Data: GET /api/v1/crews/{crewId}, GET /api/v1/crews/{crewId}/feed
+ * Data: GET /api/v1/crews/{crewId}, GET /api/v1/crews/{crewId}/feed,
+ *       GET /api/v1/me/notifications?count=1 (on every focus)
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { intlLocale } from "@/lib/i18n";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import Svg, { Circle, Path } from "react-native-svg";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/auth/AuthProvider";
 import { useCrew } from "@/lib/crew";
 import { format, useT } from "@/lib/i18n";
 import { useQuery } from "@/lib/useQuery";
+import { TreeBar } from "@/components/profile/XmasCard";
+import { wilsonLowerBound } from "@/lib/ranking";
 import type { CrewDetail, CrewFeed } from "@/api/types";
 import { ErrorState, PressableScale, Skeleton, Snow, Sparkline, XmasHat } from "@/components/ui";
 import { CrewSwitcher } from "@/components/CrewSwitcher";
@@ -103,17 +109,22 @@ export default function Home() {
   const reduced = useReducedMotion();
   const [now] = useState(() => Date.now());
   const H = t.home2;
+  // Unread notifications (dot on the bell): refetched each time Home is shown.
+  const [focusN, setFocusN] = useState(0);
+  useFocusEffect(useCallback(() => setFocusN((n) => n + 1), []));
+  const unread = useQuery<{ unread: number }>("/me/notifications?count=1", focusN).data?.unread ?? 0;
 
   const header = (
     <View style={styles.header}>
       <Text style={styles.brand}>SHUSSAPP</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <CrewSwitcher showSingle />
-        <IconButton label={H.notifications} onPress={() => router.push("/settings")}>
+        <IconButton label={unread > 0 ? format(t.inbox.bellNew, { n: unread }) : H.notifications} onPress={() => router.push("/notifications")}>
           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.cream} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
             <Path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
             <Path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
           </Svg>
+          {unread > 0 && <View style={styles.bellDot} />}
         </IconButton>
         <IconButton label={H.settings} onPress={() => router.push("/settings")}>
           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.cream} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
@@ -157,8 +168,15 @@ export default function Home() {
 
   const { insights, season } = q.data;
   const userId = me?.user.id;
-  const ranked = insights.players.filter((p) => p.games > 0);
-  const mine = insights.players.find((p) => p.userId === userId);
+  // Same order as the crew leaderboard opens with (the crew's default sort; win rate = Wilson), ties on Elo.
+  const metric = q.data.crew.board.metric;
+  const metricOf = (p: (typeof insights.players)[number]) =>
+    metric === "winrate" ? Math.round(wilsonLowerBound(p.wins, p.games) * 100) : metric === "wins" ? p.wins : metric === "games" ? p.games : metric === "mama" ? p.mama : p.elo;
+  const ranked = insights.players
+    .filter((p) => p.games > 0)
+    .sort((a, b) => metricOf(b) - metricOf(a) || b.elo - a.elo)
+    .map((p, i) => ({ ...p, rank: i + 1 }));
+  const mine = ranked.find((p) => p.userId === userId) ?? insights.players.find((p) => p.userId === userId);
 
   if (!mine || mine.games === 0) {
     // Design: EmptyHome, plus the normal header so you can still switch crew and reach settings.
@@ -196,14 +214,14 @@ export default function Home() {
   const myIdx = ranked.findIndex((p) => p.userId === userId);
   const start = myIdx < 0 ? 0 : Math.max(0, Math.min(myIdx - 1, ranked.length - 3));
   const around = ranked.slice(start, start + 3);
-  const topElo = Math.max(...ranked.map((p) => p.elo), 1);
-  const floor = Math.min(...ranked.map((p) => p.elo)) - 150;
+  const top = Math.max(...ranked.map(metricOf), 1);
+  const floor = metric === "elo" ? Math.min(...ranked.map((p) => p.elo)) - 150 : 0;
   const upset = feed.data?.nights[0]?.highlight?.kind === "upset" ? feed.data.nights[0].highlight : null;
   const trend = mine.eloHistory.slice(-20).map((h) => h.elo);
   const enter = (i: number) => (reduced ? undefined : FadeInDown.delay(i * 60).duration(280));
   const goCrew = (section: "board" | "sessions") => router.navigate({ pathname: "/crew", params: { section, at: String(Date.now()) } });
 
-  const dateFmt = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const dateFmt = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   const lastDate = last ? dateFmt.format(new Date(`${last.night}T12:00:00Z`)).replace(/\./g, "").replace(",", "") : "";
   const yesterday = new Date(now - 6 * 3600e3 - 24 * 3600e3).toISOString().slice(0, 10);
   const isLastNight = !!last && last.night >= yesterday;
@@ -267,6 +285,11 @@ export default function Home() {
               </View>
               <Chevron />
             </PressableScale>
+            {q.data.tree && (
+              <View style={{ marginTop: 10 }}>
+                <TreeBar tree={q.data.tree} onPress={() => router.push({ pathname: "/achievements", params: { crewId: crew.id } })} />
+              </View>
+            )}
           </Animated.View>
         )}
 
@@ -297,7 +320,7 @@ export default function Home() {
               <Head label={myIdx >= 0 ? H.chasing : format(H.top, { crew: crew.name })} link={H.board} />
               {around.map((p) => {
                 const isMe = p.userId === userId;
-                const w = Math.max(0.04, Math.min(1, (p.elo - floor) / (topElo - floor)));
+                const w = Math.max(0.04, Math.min(1, (metricOf(p) - floor) / Math.max(1, top - floor)));
                 return (
                   <View key={p.userId} style={styles.chaseRow}>
                     <View style={{ width: 16 }}>
@@ -310,7 +333,7 @@ export default function Home() {
                     <View style={styles.chaseTrack}>
                       <View style={{ width: `${w * 100}%`, height: 4, backgroundColor: isMe ? colors.gold : colors.soft }} />
                     </View>
-                    <Text style={styles.chaseElo}>{p.elo}</Text>
+                    <Text style={styles.chaseElo}>{metricOf(p)}</Text>
                   </View>
                 );
               })}
@@ -389,6 +412,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 4, gap: 12, paddingBottom: TAB_BAR_SPACE },
   header: { height: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brand: { fontFamily: fonts.headBold, fontSize: 22, letterSpacing: 1.3, color: colors.cream },
+  bellDot: { position: "absolute", top: 4, right: 5, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.red, borderWidth: 2, borderColor: colors.deep },
   iconBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.lineStrong, alignItems: "center", justifyContent: "center" },
   card: { gap: 12, padding: 16, borderRadius: 16, backgroundColor: colors.deep, borderWidth: 1, borderColor: colors.line },
   head: { height: 20, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },

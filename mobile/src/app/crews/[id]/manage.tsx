@@ -11,6 +11,7 @@
  *
  * Data: GET/PATCH/DELETE /api/v1/crews/{id}, POST /api/v1/crews/{id}/leave
  */
+import { intlLocale } from "@/lib/i18n";
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -64,7 +65,7 @@ export default function CrewSettingsScreen() {
     games: t.crew2.games,
     mama: t.crew2.mamas,
   };
-  const date = (iso: string) => new Date(iso).toLocaleDateString(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short" });
+  const date = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(locale), { day: "numeric", month: "short" });
   const pro =
     crew.plan === "founding"
       ? { label: S.founding, value: format(S.foundingUntil, { date: date(crew.proUntil ?? `${FOUNDING_END}T00:00:00Z`) }) }

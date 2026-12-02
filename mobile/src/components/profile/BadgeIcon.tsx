@@ -4,7 +4,7 @@
  * A badge as the design draws it (Achievements – alle badges): the badge's
  * own art from lib/badge-art.ts, a hexagon frame whose shape and colour tell
  * the rarity (Common bronze, Rare ice blue with wings, Epic purple with
- * blades, Legendary gold with laurels, Christmas red, Shame grey) around
+ * blades, Legendary gold with laurels, Mythic holographic, Christmas red, Shame grey) around
  * its cap emblem. Locked badges are drawn grey at 35%, as in the design's
  * States. Also exports the tier colours.
  *
@@ -20,6 +20,7 @@ export const TIER_COLOR: Record<BadgeTier, string> = {
   rare: "#8fd3ff",
   epic: "#b57bff",
   legendary: "#ffcf3a",
+  mythic: "#e98aff",
   christmas: "#e0413a",
   shame: "#8a7f70",
 };

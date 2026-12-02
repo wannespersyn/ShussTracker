@@ -25,10 +25,13 @@ The Expo app talks to the same Next.js backend as the website, through
 | PATCH | `/me` | `{ name }` | `{ user, crews }` |
 | DELETE | `/me` | `{ confirm: "DELETE" }` | 204 (account deletion) |
 | POST / PATCH / DELETE | `/me/push-token` | `{ token, platform }` / `{ token, muted: ("badges"\|"games"\|"tournaments"\|"crew"\|"wrapped")[] }` / `{ token }` | `{ muted }` / `{ muted }` / 204 |
-| GET | `/me/badges?lang=` | | `{ badges, got, total, points, crews }` — your badges over all crews (got in any crew, earliest unlock) |
+| GET / POST / DELETE | `/me/notifications` | — (`?count=1` → only `{ unread }`) / — / — | `{ items: { id, kind, title, body, url, createdAt, read }[], unread }` (newest first, max 100, last 30 days) / 204 (all read) / 204 (cleared) |
+| DELETE | `/me/notifications/{id}` | — | 204 (own item only) |
+| GET | `/me/badges?lang=` | | `{ badges, got, total, points, crews, card }` — your 48 badges over all crews (got in any crew, earliest unlock); `card` = Christmas card over all crews (`rows`, `star`, `snowDay`, `snowWins`, `mistletoeWith`, `crewMama`, `myMama`, `open`, `daysLeft`, `kingsOpen`) or null |
+| GET | `/crews/{id}/badges?userId=&lang=` | | `{ crew, badges, got, total, points, rank, board, card }` — 48 badges in one crew (tiers incl. `mythic`, sections incl. `days`, `form`, `card`), Christmas card of that player |
 | GET / POST | `/crews` | — / `{ name }` | `{ crews }` / `{ crewId }` |
 | POST | `/crews/join` | `{ code }` | `{ crewId }` |
-| GET | `/crews/{id}` | | `{ crew, insights, guests, tournaments, events, cameras }` — `crew.rules` is the parsed ruleset (lib/rules.ts) |
+| GET | `/crews/{id}` | | `{ crew, insights, season, seasonInsights, tree, guests, tournaments, events, cameras }` — `crew.rules` is the parsed ruleset (lib/rules.ts); `tree` = Christmas card "Deck the tree" during the season `{ mama, need, mine, got }` (Home bar) or null |
 | PATCH / DELETE | `/crews/{id}` | owner: `{ name?, rules? }` (rules: game, theme, jokers, emptyRoundsForAll, shootingBoxBonus, upsideDownDoubles, centerZone; invalid values fall back to the game's defaults) / — | 204 |
 | POST | `/crews/{id}/invite-code` | owner | `{ inviteCode }` |
 | DELETE | `/crews/{id}/members/{userId}` | owner | 204 (a guest without games is deleted) |

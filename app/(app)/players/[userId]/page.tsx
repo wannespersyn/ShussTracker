@@ -3,6 +3,7 @@
  * crew record), Elo sparkline, end-of-year badges (around Christmas, or once
  * earned), achievements strip, nemesis and head-to-heads.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
@@ -74,7 +75,7 @@ export default async function PlayerProfilePage({ params }: Readonly<{ params: P
   const history = me?.eloHistory ?? [];
   const eloDelta = history.length > 1 ? history[history.length - 1].elo - 1000 : 0;
   const sinceLabel = history[0]
-    ? new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(
+    ? new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short", timeZone: "UTC" }).format(
         new Date(`${history[0].date}T12:00:00Z`),
       ).replace("Sept", "Sep")
     : "";

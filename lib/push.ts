@@ -18,11 +18,13 @@
  *      web sends are skipped), EXPO_ACCESS_TOKEN (optional, for Expo's
  *      enhanced push security).
  * Notes: dead endpoints/tokens are pruned when a send reports them gone.
+ *        Every push is also stored in the user's inbox (lib/inbox.ts), muted or not.
  */
 import { and, eq, inArray, not, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appPushTokens, pushSubscriptions } from "@/lib/db/schema";
 import { getDictionary, type Dictionary } from "@/lib/i18n";
+import { storeInbox } from "@/lib/inbox";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/config";
 
 export const PUSH_KINDS = ["badges", "games", "tournaments", "crew", "wrapped"] as const;
@@ -50,7 +52,7 @@ export async function sendPush(userIds: string[], kind: PushKind, payload: Paylo
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return;
   const forLocale = payloadFor(payload);
-  await Promise.all([sendWeb(ids, kind, forLocale), sendExpo(ids, kind, forLocale)]);
+  await Promise.all([sendWeb(ids, kind, forLocale), sendExpo(ids, kind, forLocale), storeInbox(ids, kind, forLocale).catch(() => {})]);
 }
 
 const notMuted = (col: typeof appPushTokens.muted | typeof pushSubscriptions.muted, kind: PushKind) => not(sql`${kind} = any(${col})`);

@@ -5,6 +5,7 @@
  * zones, reactions, trash talk, rematch and delete. Players can toggle
  * kruip on a losing team after the fact.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
@@ -63,7 +64,7 @@ export default async function GamePage({ params }: Readonly<{ params: Promise<{ 
   const celebration = (await hasBeta(userId, "celebrations")) ? await getCelebration(gameId, userId) : [];
   const teams = [...game.teams].sort((a, b) => (a.finalRank ?? 99) - (b.finalRank ?? 99));
   const multi = teams.length > 2;
-  const when = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", {
+  const when = new Intl.DateTimeFormat(intlLocale(locale), {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -242,7 +243,7 @@ export default async function GamePage({ params }: Readonly<{ params: Promise<{ 
                 {firstName(c.userName)}{" "}
                 <span className="font-medium text-muted">
                   ·{" "}
-                  {new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Brussels" }).format(c.createdAt)}
+                  {new Intl.DateTimeFormat(intlLocale(locale), { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Brussels" }).format(c.createdAt)}
                 </span>
               </span>
               <span className="font-body text-sm leading-[1.35]! text-pretty">{c.text}</span>

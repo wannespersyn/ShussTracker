@@ -35,7 +35,7 @@ import { useTour } from "@/lib/tour";
 import { APP_VERSION } from "@/lib/version";
 import { appearance, colors, fonts, LOOKS, lookTokens, setAppearance, type Look } from "@/theme";
 
-const LANG: Record<Locale, string> = { nl: "Nederlands", en: "English" };
+const LANG: Record<Locale, string> = { nl: "Nederlands", en: "English", de: "Deutsch" };
 
 export default function SettingsScreen() {
   const { t, locale, setLocale } = useT();
@@ -142,7 +142,7 @@ export default function SettingsScreen() {
       </ScrollView>
 
       <BottomSheet open={sheet === "lang"} onClose={() => setSheet(null)} title={S.language}>
-        {(["nl", "en"] as const).map((l) => (
+        {(["nl", "en", "de"] as const).map((l) => (
           <ListOption
             key={l}
             label={LANG[l]}

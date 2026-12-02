@@ -9,7 +9,7 @@
  * taps and actions to the right screen. The token is kept so sign-out can
  * unregister the device and Notification settings can change its kinds.
  *
- * Exports: usePushNotifications, storedPushToken, registerPush, setPushMuted,
+ * Exports: usePushNotifications, openNotificationUrl, storedPushToken, registerPush, setPushMuted,
  *          PushKind, PUSH_KINDS
  * Notes: remote push needs a development / store build with an EAS project
  * id — in Expo Go or without a project id, registration is silently skipped.
@@ -25,6 +25,7 @@ import * as SecureStore from "expo-secure-store";
 import { router } from "expo-router";
 import { en } from "@i18n/dictionaries/en";
 import { nl } from "@i18n/dictionaries/nl";
+import { de } from "@i18n/dictionaries/de";
 import { api } from "@/api/client";
 
 const KEY = "shussapp.pushToken";
@@ -40,7 +41,7 @@ export const storedPushToken = () => SecureStore.getItemAsync(KEY).catch(() => n
 
 /** Action buttons per category (lib/push.ts PushCategory on the server). */
 async function setCategories(locale: string) {
-  const n = (locale === "nl" ? nl : en).notif;
+  const n = ({ nl, de } as Record<string, typeof en>)[locale]?.notif ?? en.notif;
   const one = (identifier: string, buttonTitle: string) => ({ identifier, buttonTitle, options: { opensAppToForeground: true } });
   await Promise.all([
     Notifications.setNotificationCategoryAsync("badge", [one("open", n.showBadge), one("share", n.share)]),
@@ -82,8 +83,9 @@ export async function setPushMuted(muted: PushKind[]): Promise<PushKind[] | null
 }
 
 /** Pushes link to website paths; open the matching screen. `action` is the
- * tapped button (categories above), or the default tap. */
-function open(url: unknown, action?: string) {
+ * tapped button (categories above), or the default tap. Also used by the
+ * notifications inbox (app/notifications.tsx). */
+export function openNotificationUrl(url: unknown, action?: string) {
   if (typeof url !== "string") return;
   const [path, query = ""] = url.split("?");
   const q = Object.fromEntries(new URLSearchParams(query));
@@ -93,7 +95,8 @@ function open(url: unknown, action?: string) {
     return action === "schedule" ? router.push({ pathname: "/tournaments/[id]/live", params: { id: m[1] } }) : router.push({ pathname: "/tournaments/[id]", params: { id: m[1] } });
   }
   if (path === "/achievements") return router.push({ pathname: "/achievements", params: { crewId: q.crewId, badge: q.badge, ...(action === "share" ? { share: "1" } : {}) } });
-  if ((m = /^\/crews\/([\w-]+)/.exec(path))) return router.push({ pathname: "/crews/[id]/members", params: { id: m[1] } });
+  // Someone joined your crew: that crew's leaderboard, not the member list.
+  if ((m = /^\/crews\/([\w-]+)/.exec(path))) return router.navigate({ pathname: "/crew", params: { crewId: m[1], section: "board", at: String(Date.now()) } });
   if (path === "/crews") return router.push("/(tabs)/crew");
   if (path === "/wrapped") return router.push({ pathname: "/wrapped", params: { edition: q.edition, year: q.year } });
 }
@@ -110,10 +113,10 @@ export function usePushNotifications(signedIn: boolean, locale: string) {
   useEffect(() => {
     const last = Notifications.getLastNotificationResponse();
     if (last) {
-      open(last.notification.request.content.data?.url, actionOf(last));
+      openNotificationUrl(last.notification.request.content.data?.url, actionOf(last));
       Notifications.clearLastNotificationResponse();
     }
-    const sub = Notifications.addNotificationResponseReceivedListener((r) => open(r.notification.request.content.data?.url, actionOf(r)));
+    const sub = Notifications.addNotificationResponseReceivedListener((r) => openNotificationUrl(r.notification.request.content.data?.url, actionOf(r)));
     return () => sub.remove();
   }, []);
 }

@@ -8,6 +8,7 @@
  *
  * Data: GET /api/v1/crews/{crewId} (insights.duos)
  */
+import { intlLocale } from "@/lib/i18n";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -27,6 +28,7 @@ import { colors, fonts, radius } from "@/theme";
 const first = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 const ordinal = (n: number, locale: string) => {
   if (locale === "nl") return `${n}e`;
+  if (locale === "de") return `${n}.`;
   const r100 = n % 100;
   const suffix = r100 >= 11 && r100 <= 13 ? "th" : (({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th");
   return `${n}${suffix}`;
@@ -66,7 +68,7 @@ export default function DuosTab() {
         .filter((d) => d.games >= Math.min(5, duo.games))
         .sort((a, b) => wilsonLowerBound(b.wins, b.games) - wilsonLowerBound(a.wins, a.games));
       const duoRank = ranking.findIndex((d) => d.key === duo.key) + 1;
-      const dateFmt = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
+      const dateFmt = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "short", day: "numeric", month: "short" });
       return (
         <>
           <Card raised style={{ gap: 12 }}>

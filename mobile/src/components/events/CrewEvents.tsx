@@ -7,6 +7,7 @@
  *
  * Exports: CrewEventRow, NewEventButtons, openEvent
  */
+import { intlLocale } from "@/lib/i18n";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { CrewEvent } from "@/api/types";
@@ -21,7 +22,7 @@ export function openEvent(e: Pick<CrewEvent, "kind" | "id">) {
 
 export function CrewEventRow({ e }: { e: CrewEvent }) {
   const { t, locale } = useT();
-  const date = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short" }).format(new Date(e.createdAt));
+  const date = new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short" }).format(new Date(e.createdAt));
   return (
     <Pressable onPress={() => openEvent(e)} style={({ pressed }) => [styles.row, pressed && { opacity: 0.8 }]}>
       <View style={[styles.icon, e.live && { backgroundColor: goldA(0.14) }]}>

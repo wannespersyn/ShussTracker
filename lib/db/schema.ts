@@ -699,6 +699,23 @@ export const userBadges = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.groupId, t.badgeId] })],
 );
 
+/** The in-app notifications inbox (design: Notifications): a copy of every
+ * push to a user, in their language at send time, also when that kind is
+ * muted on their phones. Read = seen in the inbox; deleted by the user or
+ * after 30 days (lib/inbox.ts). */
+export const inboxItems = pgTable("inbox_item", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  url: text("url").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  readAt: timestamp("read_at"),
+});
+
 /** One row per once-only broadcast (season start, Wrapped ready), so a
  * cron that runs twice never sends twice. */
 export const pushSent = pgTable("push_sent", {

@@ -47,7 +47,7 @@ export async function createCheckoutSession(input: {
   email: string | null;
   successUrl: string;
   cancelUrl: string;
-  locale: "nl" | "en";
+  locale: "nl" | "en" | "de";
 }): Promise<string> {
   const session = await stripe<{ url: string }>("/checkout/sessions", "POST", {
     mode: "subscription",

@@ -3,15 +3,18 @@
  *
  * The achievements view of the design (Me / profiel → Achievements), for
  * you or another player in one crew. Two tabs:
- *  - Badges: unlocked / 21 with the badge points and rank, the three
- *    latest unlocked, "Almost there" (closest three, with a progress ring)
- *    and "See all 21 badges" grouped by category (3 per row, a short last
- *    row stays left-aligned).
+ *  - Badges: the Christmas card on top (1 Dec – 6 Jan, closed card through
+ *    January; components/profile/XmasCard.tsx), unlocked / 48 with the
+ *    badge points and rank, the three latest unlocked, "Almost there"
+ *    (closest three, with a progress ring) and "See all 48 badges" grouped
+ *    by the design's sections (3 per row, a short last row stays
+ *    left-aligned). Every tile shows what the badge is worth.
  *  - Leaderboard: the crew's badge points board (crew-only), a podium for
  *    the top three then the rest with their badge count and best badge;
  *    the crew pill switches crew.
  * Tapping a badge opens its sheet: rarity tier, what it takes, when it was
- * unlocked or the progress, its points and the % of all players who have it.
+ * unlocked or the progress, its points (also on the tier pill: "Epic · 50 pt")
+ * and the % of all players who have it.
  * No badge yet (your own view): the design's empty state (Badges – nog geen
  * badges) with a button to all badges.
  *
@@ -21,6 +24,7 @@
  *
  * Data: GET /api/v1/crews/{crewId}/badges?userId=, GET /api/v1/me/badges (all crews)
  */
+import { intlLocale } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -34,11 +38,12 @@ import { format, useT } from "@/lib/i18n";
 import { useQuery } from "@/lib/useQuery";
 import { BottomSheet, ListOption } from "@/components/BottomSheet";
 import { BadgeIcon, TIER_COLOR } from "@/components/profile/BadgeIcon";
+import { cardVisible, XmasCardView } from "@/components/profile/XmasCard";
 import { ErrorState, Skeleton } from "@/components/ui";
 import { colors, fonts } from "@/theme";
 
-const POINTS = { common: 10, rare: 25, epic: 50, legendary: 100, christmas: 50, shame: 0 } as const;
-const CATS: BadgeCat[] = ["streak", "games", "mama", "social", "shame", "xmas"];
+const POINTS = { common: 10, rare: 25, epic: 50, legendary: 100, mythic: 200, christmas: 50, shame: 0 } as const;
+const CATS: BadgeCat[] = ["streak", "days", "form", "games", "mama", "social", "shame", "xmas", "card"];
 
 export default function AchievementsScreen() {
   const params = useLocalSearchParams<{ userId?: string; crewId?: string; tab?: string; badge?: string; share?: string; scope?: string }>();
@@ -74,7 +79,7 @@ export default function AchievementsScreen() {
     shared.current = true;
     void Share.share({ message: format(t.notif.shareBadge, { name: sel.name, desc: sel.desc }) }).catch(() => {});
   }, [sel, params.share, params.badge, t]);
-  const loc = locale === "nl" ? "nl-BE" : "en-GB";
+  const loc = intlLocale(locale);
   const dateFmt = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short" });
   const longFmt = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric" });
 
@@ -100,7 +105,7 @@ export default function AchievementsScreen() {
   }
   const d: CrewBadges | undefined = useAll
     ? allQ.data
-      ? { crew: { id: "all", name: b.allCrews }, badges: allQ.data.badges, got: allQ.data.got, total: allQ.data.total, points: allQ.data.points, rank: 0, board: [] }
+      ? { crew: { id: "all", name: b.allCrews }, badges: allQ.data.badges, got: allQ.data.got, total: allQ.data.total, points: allQ.data.points, rank: 0, board: [], card: allQ.data.card }
       : undefined
     : (q.data ?? undefined);
   const latest = d
@@ -221,6 +226,7 @@ export default function AchievementsScreen() {
 
             {!all ? (
               <>
+                {cardVisible(d.card) && <XmasCardView card={d.card} badges={d.badges} onOpen={setSel} />}
                 {latest.length > 0 && (
                   <>
                     <Text style={styles.section}>{b.latest}</Text>
@@ -282,7 +288,9 @@ export default function AchievementsScreen() {
                             <Text style={styles.tileName} numberOfLines={2}>
                               {x.name}
                             </Text>
-                            <Text style={styles.muted12}>{x.got ? format(b.pt, { n: POINTS[x.tier] }) : `${x.have} / ${x.need}`}</Text>
+                            <Text style={styles.muted12} numberOfLines={1} adjustsFontSizeToFit>
+                              {x.got ? format(b.pt, { n: POINTS[x.tier] }) : `${x.have} / ${x.need} · ${format(b.pt, { n: POINTS[x.tier] })}`}
+                            </Text>
                             {!x.got && (
                               <View style={styles.tileBar}>
                                 <View style={{ width: `${Math.round((x.have / x.need) * 100)}%`, height: 3, borderRadius: 2, backgroundColor: colors.gold }} />
@@ -386,7 +394,7 @@ export default function AchievementsScreen() {
         {sel && (
           <View style={{ alignItems: "center", gap: 8 }}>
             <BadgeIcon id={sel.id} cat={sel.cat} tier={sel.tier} got={sel.got} size={140} />
-            <Text style={[styles.tier, { color: TIER_COLOR[sel.tier], backgroundColor: `${TIER_COLOR[sel.tier]}26` }]}>{b.tier[sel.tier]}</Text>
+            <Text style={[styles.tier, { color: TIER_COLOR[sel.tier], backgroundColor: `${TIER_COLOR[sel.tier]}26` }]}>{format(b.tierPts, { t: b.tier[sel.tier], p: POINTS[sel.tier] })}</Text>
             <Text style={styles.selName}>{sel.name}</Text>
             <Text style={[styles.muted13, { fontSize: 15, color: colors.soft, textAlign: "center" }]}>{sel.desc}</Text>
             <Text style={[styles.rowTitle, { marginTop: 4, textAlign: "center" }]}>

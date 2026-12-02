@@ -15,6 +15,7 @@
  *
  * Data: GET /api/v1/wrapped?crewId=&edition=&year=
  */
+import { intlLocale } from "@/lib/i18n";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -71,7 +72,7 @@ export default function WrappedScreen() {
             <>
               <Text style={[styles.huge, { color: CREAM, fontSize: 64, textAlign: "center" }]}>{w.soonTitle}</Text>
               <Text style={[styles.line, { color: CREAM, textAlign: "center" }]}>
-                {format(w.soonBody, { d: new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "long", timeZone: "Europe/Brussels" }).format(new Date(r.opensAt)) })}
+                {format(w.soonBody, { d: new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "long", timeZone: "Europe/Brussels" }).format(new Date(r.opensAt)) })}
               </Text>
             </>
           ) : (
@@ -124,7 +125,7 @@ function Story({ d }: { d: WrappedV2 }) {
   const { t, locale } = useT();
   const w = t.wr2;
   const insets = useSafeAreaInsets();
-  const loc = locale === "nl" ? "nl-BE" : "en-GB";
+  const loc = intlLocale(locale);
   const longDate = (iso: string) => new Intl.DateTimeFormat(loc, { day: "numeric", month: "long", timeZone: "Europe/Brussels" }).format(new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso));
   const monthName = (iso: string) => new Intl.DateTimeFormat(loc, { month: "long", timeZone: "Europe/Brussels" }).format(new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso));
   const monthShort = (i: number) => new Intl.DateTimeFormat(loc, { month: "narrow", timeZone: "UTC" }).format(new Date(Date.UTC(2026, i, 15)));

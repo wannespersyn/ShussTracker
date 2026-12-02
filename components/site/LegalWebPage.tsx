@@ -5,6 +5,7 @@
  * the app's (`t.s7.privacy*` / `t.s7.terms*`) with the company details from
  * lib/legal.ts, so web and app always say the same.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { format } from "@/lib/i18n";
 import { getLocale, getT } from "@/lib/i18n/server";
@@ -20,7 +21,7 @@ export async function LegalWebPage({ kind }: Readonly<{ kind: "privacy" | "terms
   const s = t.site;
   const S = t.s7 as unknown as Record<string, string>;
   const values = legalValues();
-  const updated = new Date(`${LEGAL.updated}T12:00:00Z`).toLocaleDateString(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const updated = new Date(`${LEGAL.updated}T12:00:00Z`).toLocaleDateString(intlLocale(locale), { day: "numeric", month: "long", year: "numeric" });
   const sections = SECTIONS.map((n) => ({
     id: `s${n}`,
     title: S[`${kind}${n}T`],

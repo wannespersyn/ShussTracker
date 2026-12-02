@@ -37,7 +37,7 @@ export async function startCheckoutAction(crewId: string) {
     email: me?.email ?? null,
     successUrl: `${base}/crews/${crewId}/pro?status=success`,
     cancelUrl: `${base}/crews/${crewId}/pro?status=canceled`,
-    locale: locale === "nl" ? "nl" : "en",
+    locale,
   });
   redirect(url);
 }

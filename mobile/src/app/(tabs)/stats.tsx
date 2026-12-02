@@ -19,6 +19,7 @@
  * Older block kinds (nights, h2h, records, crew ranking) are no longer in
  * the library but still render in saved screens.
  */
+import { intlLocale } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -195,7 +196,7 @@ function StatsPage({ data, crewId, initialLayout }: { data: StatsExplorerData; c
   const [cat, setCat] = useState<StatsBlockCategory | "all">("all");
 
   const nameOf = useMemo(() => new Map(data.people.map((p) => [p.id, first(p.name)])), [data.people]);
-  const loc = locale === "nl" ? "nl-BE" : "en-GB";
+  const loc = intlLocale(locale);
   const fmt = useMemo(
     () => ({
       date: new Intl.DateTimeFormat(loc, { day: "numeric", month: "short" }),

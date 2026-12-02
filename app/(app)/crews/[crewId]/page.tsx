@@ -6,6 +6,7 @@
  * From 1 Dec to 6 Jan it also
  * has a Christmas board where only that season's games count (lib/season.ts).
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -89,9 +90,9 @@ export default async function CrewPage({
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host") ?? "shussapp.vercel.app"}`;
   const showDuos = view === "duos";
   const ranked = insights.players.filter((p) => p.games > 0);
-  const eventDate = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short", timeZone: "Europe/Brussels" });
+  const eventDate = new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short", timeZone: "Europe/Brussels" });
   const since = insights.firstGameAt
-    ? new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short" }).format(insights.firstGameAt).replace("Sept", "Sep")
+    ? new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short" }).format(insights.firstGameAt).replace("Sept", "Sep")
     : null;
 
   // Rotating crews rarely repeat a duo 5 times: only drop one-off pairings

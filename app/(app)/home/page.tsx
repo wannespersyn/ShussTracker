@@ -6,6 +6,7 @@
  * crew dropdown in the header when they're in more than one crew. From 1 Dec
  * to 6 Jan: a hat on the logo and a link to the Christmas leaderboard.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { requireSession } from "@/lib/db/authz";
 import { getCrewInsights } from "@/lib/db/crew-insights";
@@ -130,7 +131,7 @@ export default async function HomePage({
           : null;
 
   const nightLabel = (night: string) =>
-    new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", {
+    new Intl.DateTimeFormat(intlLocale(locale), {
       day: "numeric",
       month: "short",
       timeZone: "UTC",

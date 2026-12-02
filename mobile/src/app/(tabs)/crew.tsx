@@ -9,11 +9,12 @@
  * components/events/EventsTab.tsx. Under the leaderboard: the unclaimed
  * guests and (members) leave crew. Pull to refresh. Snow at the top in the
  * Christmas look.
- * ?section=board|feed|sessions|events (&at=<nonce>) opens that section (used by Home).
+ * ?section=board|feed|sessions|events (&at=<nonce>) opens that section (used by Home);
+ * &crewId= switches to that crew first (used by the "joined your crew" push).
  *
  * Data: GET /api/v1/crews/{crewId}, GET /api/v1/crews/{crewId}/feed
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -40,22 +41,30 @@ import { colors, fonts, goldA, TAB_BAR_SPACE, creamA } from "@/theme";
 export default function Crew() {
   const { t } = useT();
   const { me, refreshMe } = useAuth();
-  const { crew, version, invalidate } = useCrew();
+  const { crew, crews, version, invalidate, setCrewId } = useCrew();
   const [copied, setCopied] = useState(false);
   const tourSections = useTourTarget("crew");
   const tourTitle = useTourTarget("crewTitle");
-  const params = useLocalSearchParams<{ section?: string; at?: string; night?: string }>();
+  const params = useLocalSearchParams<{ section?: string; at?: string; night?: string; crewId?: string }>();
   const [section, setSection] = useState<"board" | "feed" | "sessions" | "events">("board");
   const [night, setNight] = useState<string | null>(null);
   // Home and the game screen link straight to a section (?section=sessions,
   // optionally &night=YYYY-MM-DD): adopt it once per link.
   const [seenSection, setSeenSection] = useState<string | undefined>(undefined);
-  const link = params.section ? `${params.section}:${params.at ?? ""}` : undefined;
+  const link = params.section ? `${params.section}:${params.at ?? ""}:${params.crewId ?? ""}` : undefined;
   if (link !== seenSection) {
     setSeenSection(link);
     if (params.section === "board" || params.section === "feed" || params.section === "sessions" || params.section === "events") setSection(params.section);
     if (params.night) setNight(params.night);
   }
+  // The crew lives in a provider: switch it after render, once per link (&crewId=).
+  const crewLinkDone = useRef<string | undefined>(undefined);
+  const wantCrew = params.crewId;
+  useEffect(() => {
+    if (!wantCrew || crewLinkDone.current === link) return;
+    crewLinkDone.current = link;
+    if (crews.some((c) => c.id === wantCrew)) setCrewId(wantCrew);
+  }, [link, wantCrew, crews, setCrewId]);
   // Per crew, for this app session: Christmas vs all-time.
   const [allTimeBy, setAllTimeBy] = useState<Record<string, boolean>>({});
   const q = useQuery<CrewDetail>(crew ? `/crews/${crew.id}` : null, version);

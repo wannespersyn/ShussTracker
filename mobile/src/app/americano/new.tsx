@@ -10,6 +10,7 @@
  *
  * Data: GET /api/v1/crews/{crewId}, POST /api/v1/rotations
  */
+import { intlLocale } from "@/lib/i18n";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -181,14 +182,14 @@ export default function NewRotation() {
 
 /** "29 Nov" / "29 nov" — the default name's date. */
 function shortDate(locale: string) {
-  return new Date().toLocaleDateString(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short" }).replace(".", "");
+  return new Date().toLocaleDateString(intlLocale(locale), { day: "numeric", month: "short" }).replace(".", "");
 }
 
 /** "45 min", "1 hour", "2 hours", "1.5 hours" (rounded to half hours). */
 function duration(min: number, L: ReturnType<typeof useT>["t"]["tl"], locale: string) {
   if (min < 60) return format(L.amMin, { n: min });
   const h = Math.round(min / 30) / 2;
-  return h === 1 ? L.amHour : format(L.amHours, { n: locale === "nl" ? String(h).replace(".", ",") : String(h) });
+  return h === 1 ? L.amHour : format(L.amHours, { n: locale !== "en" ? String(h).replace(".", ",") : String(h) });
 }
 
 const styles = StyleSheet.create({

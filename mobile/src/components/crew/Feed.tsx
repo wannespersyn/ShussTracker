@@ -14,6 +14,7 @@
  *       players (GET /api/v1/crews/{crewId}); reactions via
  *       POST /api/v1/games/{id}/reactions.
  */
+import { intlLocale } from "@/lib/i18n";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -148,7 +149,7 @@ export function Feed({
   const { t, locale } = useT();
   const F = t.feed2;
   const [now] = useState(() => Date.now());
-  const lang = locale === "nl" ? "nl-BE" : "en-GB";
+  const lang = intlLocale(locale);
   const night = data.nights[0];
   const session = night ? sessions.find((s) => s.night === night.night) : undefined;
   const dateOf = (n: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang, { ...o, timeZone: "UTC" }).format(new Date(`${n}T12:00:00Z`));

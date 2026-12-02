@@ -4,14 +4,16 @@
  * the viewer's Elo, streak, rank and achievements. Only for winners of a
  * recent game; callers check the beta flag. Carries what the Animaties
  * designs show: Elo before/after, the ranking rows around you, achievement
- * progress and how rare it is in the crew.
+ * progress and how rare it is in the crew. Achievements include the 21
+ * badges of v2.1 (lib/badge-rules.ts; tournaments won are not counted here).
  */
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { games } from "@/lib/db/schema";
 import { getCrewHistory, getCrew } from "@/lib/db/crew-insights";
 import { buildCrewInsights, firstName } from "@/lib/insights";
-import { achievementsFor, type AchievementIcon } from "@/lib/achievements-v2";
+import { achievementsFor, chugMonthList, type AchievementIcon } from "@/lib/achievements-v2";
+import { crewRuleData, rulesFor } from "@/lib/badge-rules";
 import { getT } from "@/lib/i18n/server";
 
 export type RankRow = { rank: number; name: string; initial: string; elo: number; me: boolean };
@@ -93,12 +95,21 @@ export async function getCelebration(gameId: string, userId: string, now = Date.
   }
 
   if (meBefore) {
-    const ctx = (i: typeof before) => ({ duos: i.duos, sessions: i.sessions, reactions: 0, crewName, now: at });
+    const dataBefore = crewRuleData(sorted.slice(0, idx), before.gameElo, at);
+    const dataAfter = crewRuleData(sorted.slice(0, idx + 1), after.gameElo, at);
+    const ctx = (i: typeof before, id = userId) => ({
+      duos: i.duos,
+      sessions: i.sessions,
+      reactions: 0,
+      crewName,
+      now: at,
+      rules: rulesFor(i === before ? dataBefore : dataAfter, id, { chugMonths: chugMonthList(i.sessions, id, at), titles: 0 }),
+    });
     const prev = achievementsFor(meBefore, ctx(before), t);
     const had = new Set(prev.filter((a) => a.got).map((a) => a.id));
     const fresh = achievementsFor(meAfter, ctx(after), t).find((a) => a.got && !had.has(a.id));
     if (fresh) {
-      const holders = after.players.filter((p) => achievementsFor(p, ctx(after), t).some((a) => a.id === fresh.id && a.got)).length;
+      const holders = after.players.filter((p) => achievementsFor(p, ctx(after, p.userId), t).some((a) => a.id === fresh.id && a.got)).length;
       moments.push({
         kind: "achievement",
         name: fresh.name,

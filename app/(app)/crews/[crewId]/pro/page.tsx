@@ -5,6 +5,7 @@
  * subscribed via web or app, or free) and, for the owner, the button to
  * subscribe on the web (Stripe Checkout) or manage the subscription.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireGroupMember, requireSession } from "@/lib/db/authz";
@@ -33,7 +34,7 @@ export default async function CrewProPage({
   if (!crew) notFound();
   const P = t.pro;
   const isOwner = crew.createdBy === session.user.id;
-  const date = (d: Date) => new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Brussels" }).format(d);
+  const date = (d: Date) => new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Brussels" }).format(d);
   const subscribed = pro && (crew.proSource === "stripe" || crew.proSource === "revenuecat");
   const price = process.env.PRO_PRICE_LABEL ?? "€12,99";
   const sub: Record<ProFeature, string> = {

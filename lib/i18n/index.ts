@@ -1,5 +1,6 @@
 import { en } from "./dictionaries/en";
 import { nl } from "./dictionaries/nl";
+import { de } from "./dictionaries/de";
 import type { Locale } from "./config";
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
@@ -7,7 +8,7 @@ type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
 /** Shape every language must match — derived from the English dictionary. */
 export type Dictionary = Widen<typeof en>;
 
-const dictionaries: Record<Locale, Dictionary> = { en, nl };
+const dictionaries: Record<Locale, Dictionary> = { en, nl, de };
 
 export function getDictionary(locale: Locale): Dictionary {
   return dictionaries[locale];

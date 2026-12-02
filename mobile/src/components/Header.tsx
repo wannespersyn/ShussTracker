@@ -2,11 +2,13 @@
  * Header + LinkRow
  *
  * `Header`: the back (or close) button and title used on every stacked
- * screen. `LinkRow`: a tappable settings-style row with a chevron.
+ * screen. The arrow / ✕ is drawn as an icon (not a text glyph) so it sits
+ * centred in the round button. `LinkRow`: a tappable settings-style row with a chevron.
  */
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
+import Svg, { Path } from "react-native-svg";
 import { useT } from "@/lib/i18n";
 import { Txt } from "@/components/ui";
 import { colors, fonts, radius } from "@/theme";
@@ -17,7 +19,9 @@ export function Header({ title, sub, close, right }: { title?: string; sub?: str
   return (
     <View style={styles.header}>
       <Pressable onPress={() => router.back()} hitSlop={10} accessibilityLabel={close ? t.common.close : t.common.back} style={styles.round}>
-        <Txt style={{ fontSize: close ? 16 : 20 }}>{close ? "✕" : "‹"}</Txt>
+        <Svg width={close ? 16 : 18} height={close ? 16 : 18} viewBox="0 0 24 24" fill="none" stroke={colors.cream} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+          <Path d={close ? "M6 6l12 12M18 6L6 18" : "M15 6l-6 6 6 6"} />
+        </Svg>
       </Pressable>
       {sub ? (
         <View style={{ flex: 1, minWidth: 0 }}>

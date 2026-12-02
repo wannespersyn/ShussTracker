@@ -122,11 +122,12 @@ export async function notifyBadges(groupId: string, userIds: string[]) {
   if (!fresh.length) return;
 
   // Names in the receiver's language (only computed when someone has one).
-  const nl = await getCrewBadges(groupId, getDictionary("nl"));
+  const byLocale = new Map<string, Awaited<ReturnType<typeof getCrewBadges>>>();
+  for (const l of ["nl", "de"] as const) byLocale.set(l, await getCrewBadges(groupId, getDictionary(l)));
   await Promise.all(
     fresh.map(({ userId, badge }) =>
       sendPush([userId], "badges", (t, locale) => {
-        const b = (locale === "nl" ? nl?.byUser.get(userId)?.find((x) => x.id === badge.id) : null) ?? badge;
+        const b = byLocale.get(locale)?.byUser.get(userId)?.find((x) => x.id === badge.id) ?? badge;
         return {
           title: format(t.push.badgeTitle, { name: b.name }),
           body: b.desc,

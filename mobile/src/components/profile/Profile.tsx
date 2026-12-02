@@ -19,6 +19,7 @@
  * Exports: Profile
  * Data: a PlayerProfile from GET /api/v1/players/{id}?crewId=&scope=all (fetched by the caller).
  */
+import { intlLocale } from "@/lib/i18n";
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
@@ -151,7 +152,7 @@ export function Profile({ data, onBack, scope }: { data: PlayerProfile; onBack?:
   const order = scope?.crews.map((c) => c.id) ?? [];
   const eloRows = ov ? [...ov.eloByCrew].sort((a, b) => (order.indexOf(a.crewId) + 1 || 999) - (order.indexOf(b.crewId) + 1 || 999)) : [];
   const name = (player.name ?? t.more.player).trim().split(/\s+/)[0];
-  const loc = locale === "nl" ? "nl-BE" : "en-GB";
+  const loc = intlLocale(locale);
   const since = extras?.since ? new Intl.DateTimeFormat(loc, { month: "short", year: "numeric" }).format(new Date(extras.since)) : null;
   const who = me ? m.you : name;
   const [h2h, setH2h] = useState(0);

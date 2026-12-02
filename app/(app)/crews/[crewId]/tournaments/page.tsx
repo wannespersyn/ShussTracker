@@ -5,6 +5,7 @@
  * running now, then the finished ones with their winner. Requires crew
  * membership.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireGroupMember, requireSession } from "@/lib/db/authz";
@@ -25,7 +26,7 @@ export default async function CrewTournamentsPage({ params }: Readonly<{ params:
   }
   const [crew, events, t, locale] = await Promise.all([getCrew(crewId), getCrewEvents(crewId, { limit: 100 }), getT(), getLocale()]);
   if (!crew) notFound();
-  const date = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Brussels" });
+  const date = new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Brussels" });
   const live = events.filter((e) => e.live);
   const done = events.filter((e) => !e.live);
 

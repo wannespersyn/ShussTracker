@@ -4,6 +4,7 @@
  * Invite link, guests, members, game rules and leaderboard / Christmas
  * settings for one crew.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
@@ -56,7 +57,7 @@ export default async function ManageCrewPage({ params }: Readonly<{ params: Prom
   const qr = await QRCode.toString(inviteUrl, { type: "svg", margin: 0, color: { dark: "#0b0d0c", light: "#f3f1ea" } });
 
   const gamesOf = new Map(insights.players.map((p) => [p.userId, p.games]));
-  const dateFmt = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short" });
+  const dateFmt = new Intl.DateTimeFormat(intlLocale(locale), { day: "numeric", month: "short" });
   const guestCount = members.filter((m) => m.user.isGuest).length;
   const sorted = [...members].sort(
     (a, b) =>

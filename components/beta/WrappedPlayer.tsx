@@ -6,6 +6,7 @@
  */
 "use client";
 
+import { intlLocale } from "@/lib/i18n/config";
 import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -154,8 +155,8 @@ export function WrappedPlayer({ data, closeHref }: Readonly<{ data: WrappedData;
   const target = ((hh < 12 ? hh + 24 : hh) - 20) * 60 + mm;
   const mins = 1200 + Math.round(Math.max(0, target) * ease(clamp((e - 900) / 2300)));
   const clock = `${pad(Math.floor(mins / 60) % 24)}:${pad(mins % 60)}`;
-  const nightFmt = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { weekday: "short", day: "numeric", month: "numeric", timeZone: "UTC" });
-  const dateFmt = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { weekday: "short", day: "numeric", month: "numeric", timeZone: "Europe/Brussels" });
+  const nightFmt = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "short", day: "numeric", month: "numeric", timeZone: "UTC" });
+  const dateFmt = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "short", day: "numeric", month: "numeric", timeZone: "Europe/Brussels" });
   const words = data.name.trim().split(/\s+/);
   const myInit = (words.length > 1 ? words[0][0] + words[1][0] : words[0][0] ?? "?").toUpperCase();
   const tl = typeLines(type.name);

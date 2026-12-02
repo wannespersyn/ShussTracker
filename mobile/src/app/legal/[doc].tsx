@@ -5,6 +5,7 @@
  * "Updated …" and eight numbered sections. Company details come from
  * lib/legal.ts (one place to fill them in); copy from `t.s7`.
  */
+import { intlLocale } from "@/lib/i18n";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
@@ -22,7 +23,7 @@ export default function LegalScreen() {
   const { doc } = useLocalSearchParams<{ doc: string }>();
   const kind = doc === "terms" ? "terms" : "privacy";
   const values = legalValues();
-  const updated = new Date(`${LEGAL.updated}T12:00:00Z`).toLocaleDateString(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const updated = new Date(`${LEGAL.updated}T12:00:00Z`).toLocaleDateString(intlLocale(locale), { day: "numeric", month: "short", year: "numeric" });
 
   return (
     <SafeAreaView style={styles.screen} edges={["top"]}>

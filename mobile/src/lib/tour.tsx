@@ -85,28 +85,20 @@ export function TourProvider({ children }: { children: ReactNode }) {
     if (to) router.navigate(to);
   }, []);
 
-  const value = useMemo<Ctx>(
-    () => ({
-      step,
-      boxes,
-      setBox,
-      go,
-      stop,
-      startTour: () => go(0),
-      requestTour: () => {
-        if (!userId) return;
-        SecureStore.getItemAsync(seenKey(userId))
-          .then((v) => {
-            if (v === "1") return;
-            void SecureStore.setItemAsync(seenKey(userId), "1").catch(() => {});
-            // Let the "New crew" sheet finish closing before the tour takes over.
-            setTimeout(() => go(0), 500);
-          })
-          .catch(() => {});
-      },
-    }),
-    [step, boxes, setBox, go, stop, userId],
-  );
+  // Stable, so the tabs layout can call it from an effect on first launch.
+  const requestTour = useCallback(() => {
+    if (!userId) return;
+    SecureStore.getItemAsync(seenKey(userId))
+      .then((v) => {
+        if (v === "1") return;
+        void SecureStore.setItemAsync(seenKey(userId), "1").catch(() => {});
+        // Let the "New crew" sheet (or the first screen) settle before the tour takes over.
+        setTimeout(() => go(0), 500);
+      })
+      .catch(() => {});
+  }, [userId, go]);
+
+  const value = useMemo<Ctx>(() => ({ step, boxes, setBox, go, stop, startTour: () => go(0), requestTour }), [step, boxes, setBox, go, stop, requestTour]);
   return <TourCtx.Provider value={value}>{children}</TourCtx.Provider>;
 }
 
@@ -147,7 +139,7 @@ function hole({ x, y, w, h }: Box, r: number) {
   return `M${x + k} ${y}H${x + w - k}A${k} ${k} 0 0 1 ${x + w} ${y + k}V${y + h - k}A${k} ${k} 0 0 1 ${x + w - k} ${y + h}H${x + k}A${k} ${k} 0 0 1 ${x} ${y + h - k}V${y + k}A${k} ${k} 0 0 1 ${x + k} ${y}Z`;
 }
 
-/** The tour itself; rendered by the tabs layout, above the tab bar. */
+/** The tour itself; rendered by the root layout above every screen (so Replay from Settings is never hidden behind it). */
 export function TourOverlay() {
   const { step, boxes, go, stop } = useTour();
   const { t } = useT();

@@ -11,6 +11,7 @@
  *
  * Exports: EventsTab
  */
+import { intlLocale } from "@/lib/i18n";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -38,7 +39,7 @@ export function EventsTab({ crewId, events, pro }: { crewId: string; events: Cre
   const [sheet, setSheet] = useState<"new" | "how" | null>(null);
   const kind = (e: CrewEvent) => (e.kind === "bracket" ? C.tournament : e.format === "mexicano" ? C.mexicano : C.americano);
   const date = (iso: string) =>
-    new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", {
+    new Intl.DateTimeFormat(intlLocale(locale), {
       day: "numeric",
       month: "short",
     }).format(new Date(iso));

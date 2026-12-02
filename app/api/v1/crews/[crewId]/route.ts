@@ -8,7 +8,8 @@
  * Also the leaderboard settings (`board`: default sort, minimum games for
  * win rate, Christmas on/off) and, from 1 Dec to 6 Jan when the crew keeps
  * Christmas on, the running `season` with its own insights (`seasonInsights`,
- * Elo restarting at 1000).
+ * Elo restarting at 1000) and `tree` (Christmas card "Deck the tree": the
+ * crew's mama this season of 24, and yours; Home bar).
  *
  * `crew.role` is the viewer's role ("owner" | "admin" | "member", see
  * lib/db/crew-roles.ts); `isAdmin` is true for the owner and admins,
@@ -35,6 +36,7 @@ import { getCrewEvents } from "@/lib/db/crew-events";
 import { getLiveCameras } from "@/lib/db/camera";
 import { gameRulesChosen, parseBoardSettings } from "@/lib/board";
 import { daysLeft, xmasSeasonAt } from "@/lib/season";
+import { getCrewTree } from "@/lib/db/badges";
 import { crewIsPro, crewMemberCount } from "@/lib/db/pro";
 
 type Ctx = { params: Promise<{ crewId: string }> };
@@ -59,7 +61,7 @@ export const GET = api<Ctx>(async (req, { params }) => {
   const board = parseBoardSettings(crew.rules);
   const season = board.xmas ? xmasSeasonAt() : null;
   const [pro, members] = await Promise.all([crewIsPro(crewId), crewMemberCount(crewId)]);
-  const seasonInsights = season && pro ? await getCrewSeasonInsights(crewId, season) : null;
+  const [seasonInsights, tree] = await Promise.all([season && pro ? getCrewSeasonInsights(crewId, season) : null, season ? getCrewTree(crewId, userId) : null]);
   return {
     crew: {
       id: crew.id,
@@ -84,6 +86,7 @@ export const GET = api<Ctx>(async (req, { params }) => {
     insights,
     season: season ? { key: season.key, start: season.start, end: season.end, daysLeft: daysLeft(season) } : null,
     seasonInsights,
+    tree,
     guests,
     tournaments,
     events,

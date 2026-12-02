@@ -6,6 +6,7 @@
  *
  * Exports: buildMonthlyRecap, RecapStory
  */
+import { intlLocale } from "@/lib/i18n/config";
 import type { CrewInsights } from "@/lib/insights";
 import { firstName } from "@/lib/insights";
 import { format, type Dictionary } from "@/lib/i18n";
@@ -26,7 +27,7 @@ export function buildMonthlyRecap(
   locale: Locale,
 ): { month: string; slides: RecapStory[] } | null {
   const M = t.monthly;
-  const monthFmt = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { month: "long", timeZone: "UTC" });
+  const monthFmt = new Intl.DateTimeFormat(intlLocale(locale), { month: "long", timeZone: "UTC" });
   const monthNameOf = (idx: number) => monthFmt.format(new Date(Date.UTC(2026, idx, 15)));
   const me = insights.players.find((p) => p.userId === userId);
   if (!me || me.games === 0) return null;

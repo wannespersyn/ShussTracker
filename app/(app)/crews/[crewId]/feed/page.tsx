@@ -8,6 +8,7 @@
  * (winners first, Elo gained). A "this week" card shows who climbed or
  * dropped; older nights fold into one line each.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSession, requireGroupMember } from "@/lib/db/authz";
@@ -58,7 +59,7 @@ export default async function CrewFeedPage({ params }: Readonly<{ params: Promis
     getT(),
     getLocale(),
   ]);
-  const dayFmt = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const dayFmt = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const nightLabel = (night: string) => dayFmt.format(new Date(`${night}T12:00:00Z`)).toUpperCase();
 
   const histById = new Map(history.games.map((g) => [g.id, g]));

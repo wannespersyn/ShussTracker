@@ -13,6 +13,7 @@
  *
  * Data: GET /api/v1/crews/{id}
  */
+import { intlLocale } from "@/lib/i18n";
 import type { ReactNode } from "react";
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -57,7 +58,7 @@ const FEATURE_ICONS = [
 
 function formatDate(iso: string | null | undefined, locale: string) {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString(locale === "nl" ? "nl-BE" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
+  return new Date(iso).toLocaleDateString(intlLocale(locale), { day: "numeric", month: "long", year: "numeric" });
 }
 
 export default function ProScreen() {

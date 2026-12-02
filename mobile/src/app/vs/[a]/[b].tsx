@@ -7,6 +7,7 @@
  *
  * Data: GET /api/v1/players/{a}/vs/{b}
  */
+import { intlLocale } from "@/lib/i18n";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -43,7 +44,7 @@ export default function VsScreen() {
     { label: t.h2h.elo, x: pa?.elo ?? 1000, y: pb?.elo ?? 1000, fa: String(pa?.elo ?? "—"), fb: String(pb?.elo ?? "—") },
     { label: t.h2h.games, x: pa?.games ?? 0, y: pb?.games ?? 0, fa: String(pa?.games ?? 0), fb: String(pb?.games ?? 0) },
   ];
-  const dateFmt = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { day: "2-digit", month: "2-digit" });
+  const dateFmt = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit" });
   const total = d.aWins + d.bWins;
 
   return (

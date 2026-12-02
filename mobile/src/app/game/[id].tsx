@@ -13,6 +13,7 @@
  * Data: GET/PATCH/DELETE /api/v1/games/{id}, POST …/photo; the crew (GET
  *       /api/v1/crews/{crewId}) for the night's number of games.
  */
+import { intlLocale } from "@/lib/i18n";
 import { useState } from "react";
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -75,7 +76,7 @@ export default function GameScreen() {
   if (!q.data) return <CenterState />;
 
   const { game } = q.data;
-  const lang = locale === "nl" ? "nl-BE" : "en-GB";
+  const lang = intlLocale(locale);
   const shownPhoto = photoPath === undefined ? game.photoPath : photoPath;
   const multi = game.teams.length > 2;
   const ORD = [t.more.ord1, t.more.ord2, t.more.ord3, t.more.ord4];

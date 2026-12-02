@@ -2,7 +2,7 @@
  * Root layout
  *
  * Loads the Barlow fonts, wires the providers (i18n, auth, selected crew)
- * and guards the routes: signed-out users only see /sign-in, signed-in
+ * and the first-time tour overlay (above every screen), and guards the routes: signed-out users only see /sign-in, signed-in
  * users first confirm they're 16+ (/age, once per phone), then the tabs. Keeps the splash screen up until fonts and the stored
  * session are ready.
  */
@@ -22,7 +22,7 @@ import { BarlowCondensed_800ExtraBold } from "@expo-google-fonts/barlow-condense
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { I18nProvider } from "@/lib/i18n";
 import { CrewProvider } from "@/lib/crew";
-import { TourProvider } from "@/lib/tour";
+import { TourOverlay, TourProvider } from "@/lib/tour";
 import { useAgeConfirmed } from "@/lib/age";
 import { colors } from "@/theme";
 
@@ -80,6 +80,7 @@ function RootStack() {
         <Stack.Screen name="settings" />
         <Stack.Screen name="profile-edit" />
         <Stack.Screen name="notification-settings" />
+        <Stack.Screen name="notifications" />
         <Stack.Screen name="pro" />
         <Stack.Screen name="legal/[doc]" />
         <Stack.Screen name="crews/[id]/tournaments" />
@@ -109,6 +110,7 @@ export default function RootLayout() {
           <TourProvider>
             <StatusBar style={colors.statusBar} />
             <RootStack />
+            <TourOverlay />
           </TourProvider>
         </CrewProvider>
       </AuthProvider>

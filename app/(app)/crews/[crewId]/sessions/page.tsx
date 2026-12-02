@@ -5,6 +5,7 @@
  * button. A calendar button opens the month grid with every night the crew
  * played, so any night is one tap away.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSession, requireGroupMember } from "@/lib/db/authz";
@@ -32,7 +33,7 @@ export default async function SessionsPage({
   if (!group) notFound();
 
   const [insights, t, locale] = await Promise.all([getCrewInsights(crewId), getT(), getLocale()]);
-  const lang = locale === "nl" ? "nl-BE" : "en-GB";
+  const lang = intlLocale(locale);
   const longFmt = new Intl.DateTimeFormat(lang, { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
   const asDate = (n: string) => new Date(`${n}T12:00:00Z`);
 

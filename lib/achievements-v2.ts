@@ -1,10 +1,12 @@
 import type { DuoInsight, PlayerInsight, SessionInsight } from "@/lib/insights";
 import { firstName } from "@/lib/insights";
 import { format, type Dictionary } from "@/lib/i18n";
+import type { RuleProgress } from "@/lib/badge-rules";
 
 /* v2 achievements: 18 badges in four categories, each with progress, all
  * derived from the crew insights (so they always agree with the other
- * screens). Copy comes from the active dictionary (`t.ach`). */
+ * screens), plus the 21 new badges of v2.1 when `ctx.rules` is given
+ * (lib/badge-rules.ts). Copy comes from the active dictionary (`t.ach`). */
 
 export type AchievementCat = "streak" | "games" | "shots" | "social";
 export type AchievementIcon = "flame" | "bolt" | "crown" | "star" | "target";
@@ -21,7 +23,7 @@ export type AchievementV2 = {
 
 export function achievementsFor(
   p: PlayerInsight,
-  ctx: { duos: DuoInsight[]; sessions: SessionInsight[]; reactions: number; crewName: string; now: Date },
+  ctx: { duos: DuoInsight[]; sessions: SessionInsight[]; reactions: number; crewName: string; now: Date; rules?: Record<string, RuleProgress> },
   t: Dictionary,
 ): AchievementV2[] {
   const a = t.ach;
@@ -29,13 +31,9 @@ export function achievementsFor(
   const bestDuo = [...myDuos].sort((a, b) => b.bestWinStreak - a.bestWinStreak)[0];
   const partner = bestDuo ? (bestDuo.a.id === p.userId ? bestDuo.b : bestDuo.a) : null;
 
-  // Most mama in the crew this calendar month.
-  const month = ctx.now.toISOString().slice(0, 7);
-  const mamaThisMonth = new Map<string, number>();
-  for (const s of ctx.sessions) if (s.night.startsWith(month)) for (const l of s.lines) mamaThisMonth.set(l.userId, (mamaThisMonth.get(l.userId) ?? 0) + l.mama);
-  const myMonth = mamaThisMonth.get(p.userId) ?? 0;
-  const topMonth = Math.max(0, ...mamaThisMonth.values());
-  const chug = myMonth > 0 && myMonth === topMonth ? 1 : 0;
+  // Most mama in the crew over a finished calendar month (a tie counts for
+  // everyone on top). Once won it stays won: count the months you topped.
+  const chug = chugMonths(ctx.sessions, p.userId, ctx.now);
 
   const best = p.bestWinStreak;
   const list: Omit<AchievementV2, "got">[] = [
@@ -66,7 +64,40 @@ export function achievementsFor(
     { id: "mvp", cat: "social", name: a.mvp, desc: a.mvpDesc, icon: "star", have: p.feats.mvpNights, need: 1 },
     { id: "crowd", cat: "social", name: a.crowd, desc: a.crowdDesc, icon: "flame", have: ctx.reactions, need: 50 },
   ];
+  // v2.1: names and rules per id (t.ach.<camelCase id> / <id>Desc).
+  if (ctx.rules) {
+    const text = a as unknown as Record<string, string>;
+    for (const [id, r] of Object.entries(ctx.rules)) {
+      const key = id.replace(/-(\w)/g, (_m, c: string) => c.toUpperCase());
+      list.push({ id, cat: "games", name: text[key] ?? id, desc: format(text[`${key}Desc`] ?? "", { crew: ctx.crewName }), icon: "star", have: r.have, need: r.need });
+    }
+  }
   return list.map((x) => ({ ...x, got: x.have >= x.need }));
+}
+
+/** Finished months (by night, Brussels) in which `userId` had the most mama
+ * of the crew, ties included. The running month doesn't count yet. */
+export function chugMonths(sessions: Pick<SessionInsight, "night" | "lines">[], userId: string, now: Date): number {
+  return chugMonthList(sessions, userId, now).length;
+}
+
+/** The finished months (YYYY-MM) in which `userId` was Mama of the Month. */
+export function chugMonthList(sessions: Pick<SessionInsight, "night" | "lines">[], userId: string, now: Date): string[] {
+  const current = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels", year: "numeric", month: "2-digit" }).format(now);
+  const byMonth = new Map<string, Map<string, number>>();
+  for (const s of sessions) {
+    const month = s.night.slice(0, 7);
+    if (month >= current) continue;
+    const m = byMonth.get(month) ?? new Map<string, number>();
+    for (const l of s.lines) m.set(l.userId, (m.get(l.userId) ?? 0) + l.mama);
+    byMonth.set(month, m);
+  }
+  const won: string[] = [];
+  for (const [month, m] of byMonth) {
+    const mine = m.get(userId) ?? 0;
+    if (mine > 0 && mine === Math.max(...m.values())) won.push(month);
+  }
+  return won;
 }
 
 export const ACHIEVEMENT_ICON_PATH: Record<AchievementIcon, string> = {

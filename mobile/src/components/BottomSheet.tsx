@@ -3,13 +3,14 @@
  *
  * The design's sheet (Stats, Me): a dimmed backdrop that closes it, a
  * raised panel with rounded top corners, a grab handle and a condensed
- * caps title. `ListOption` is the sheet's standard row (label, optional
+ * caps title. Rises above the keyboard (iOS), so a text field in the sheet
+ * (e.g. renaming a crew) stays visible. `ListOption` is the sheet's standard row (label, optional
  * meta on the right, the picked one in the accent).
  *
  * Exports: BottomSheet, ListOption
  */
 import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useT } from "@/lib/i18n";
 import { colors, fonts } from "@/theme";
@@ -19,18 +20,20 @@ export function BottomSheet({ open, onClose, title, children, scroll = true }: {
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t.common.close} />
-      <View style={[styles.panel, { paddingBottom: Math.max(34, insets.bottom + 16) }]}>
-        <View style={styles.handle} />
-        {title ? <Text style={styles.title}>{title}</Text> : null}
-        {scroll ? (
-          <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
-            {children}
-          </ScrollView>
-        ) : (
-          children
-        )}
-      </View>
+      <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t.common.close} />
+        <View style={[styles.panel, { paddingBottom: Math.max(34, insets.bottom + 16) }]}>
+          <View style={styles.handle} />
+          {title ? <Text style={styles.title}>{title}</Text> : null}
+          {scroll ? (
+            <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
+              {children}
+            </ScrollView>
+          ) : (
+            children
+          )}
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -47,12 +50,9 @@ export function ListOption({ label, meta, on, onPress }: { label: string; meta?:
 }
 
 const styles = StyleSheet.create({
+  wrap: { flex: 1, justifyContent: "flex-end" },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
   panel: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     maxHeight: "86%",
     paddingTop: 10,
     paddingHorizontal: 20,

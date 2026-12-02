@@ -5,6 +5,7 @@
  * crew with most duo games): pick a partner for record, form, ranking and
  * recent games together.
  */
+import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
 import { requireSession } from "@/lib/db/authz";
 import { getCrewInsights, getUserCrews } from "@/lib/db/crew-insights";
@@ -64,7 +65,7 @@ export default async function DuosPage({
     .filter((d) => d.games >= Math.min(5, duo.games))
     .sort((a, b) => wilsonLowerBound(b.wins, b.games) - wilsonLowerBound(a.wins, a.games));
   const duoRank = ranking.findIndex((d) => d.key === duo.key) + 1;
-  const dateFmt = new Intl.DateTimeFormat(locale === "nl" ? "nl-BE" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const dateFmt = new Intl.DateTimeFormat(intlLocale(locale), { weekday: "short", day: "numeric", month: "short" });
   const crewQ = crew ? `&crew=${crew.id}` : "";
 
   return (
@@ -203,6 +204,7 @@ export default async function DuosPage({
 
 function ordinal(n: number, locale: string) {
   if (locale === "nl") return `${n}e`;
+  if (locale === "de") return `${n}.`;
   const r100 = n % 100;
   const suffix = r100 >= 11 && r100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
   return `${n}${suffix}`;

@@ -10,6 +10,7 @@
  * Shows `night` (from the feed) or else the latest. Built from crew
  * insights; the games come from the feed when it's loaded.
  */
+import { intlLocale } from "@/lib/i18n";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -65,7 +66,7 @@ export function Sessions({
 }) {
   const { t, locale } = useT();
   const S = t.sessions2;
-  const lang = locale === "nl" ? "nl-BE" : "en-GB";
+  const lang = intlLocale(locale);
   const s = sessions.find((x) => x.night === night) ?? sessions[0];
   if (!s)
     // Design: EmptySessions.
