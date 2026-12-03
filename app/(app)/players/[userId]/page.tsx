@@ -1,7 +1,8 @@
 /**
  * Player profile — crew rank line, headline stats, longest win streak (vs the
  * crew record), Elo sparkline, end-of-year badges (around Christmas, or once
- * earned), achievements strip, nemesis and head-to-heads.
+ * earned), badges strip (badges v2.1 in the shared crew: latest three + the
+ * closest one), nemesis and head-to-heads.
  */
 import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
@@ -11,8 +12,9 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { requireSession, requireSharesCrew } from "@/lib/db/authz";
 import { getPlayerOpponents } from "@/lib/db/players";
-import { getPlayerAchievements } from "@/lib/db/player-achievements";
-import { ACHIEVEMENT_ICON_PATH } from "@/lib/achievements-v2";
+import { getCrewBadges } from "@/lib/db/badges";
+import { BADGE_TOTAL } from "@/lib/badges";
+import { BadgeIcon } from "@/components/badges/BadgeIcon";
 import { seasonBadgesFor } from "@/lib/season-badges";
 import { xmasSeasonAt } from "@/lib/season";
 import { SeasonBadges } from "@/components/players/SeasonBadges";
@@ -42,11 +44,10 @@ export default async function PlayerProfilePage({ params }: Readonly<{ params: P
     notFound();
   }
 
-  const [viewerCrews, playerCrews, opponents, achievements, nemesis, t, locale] = await Promise.all([
+  const [viewerCrews, playerCrews, opponents, nemesis, t, locale] = await Promise.all([
     getUserCrews(viewerId),
     getUserCrews(viewedId),
     getPlayerOpponents(viewedId),
-    getPlayerAchievements(viewedId, new Date()),
     getNemesis(viewedId),
     getT(),
     getLocale(),
@@ -54,7 +55,8 @@ export default async function PlayerProfilePage({ params }: Readonly<{ params: P
 
   // Show the player inside the most active crew both people share.
   const shared = viewerCrews.find((c) => playerCrews.some((p) => p.id === c.id)) ?? playerCrews[0];
-  const insights = shared ? await getCrewInsights(shared.id) : null;
+  const [insights, crewBadges] = shared ? await Promise.all([getCrewInsights(shared.id), getCrewBadges(shared.id, t)]) : [null, null];
+  const badges = crewBadges?.byUser.get(viewedId) ?? [];
   const me = insights?.players.find((p) => p.userId === viewedId);
   const rankedCount = insights?.players.filter((p) => p.games > 0).length ?? 0;
   const recordHolder = insights?.players.reduce<(typeof insights.players)[number] | null>(
@@ -69,9 +71,9 @@ export default async function PlayerProfilePage({ params }: Readonly<{ params: P
   const badgeGames = (await Promise.all(playerCrews.map((c) => getCrewHistory(c.id)))).flatMap((h) => h.games);
   const seasonBadges = seasonBadgesFor(badgeGames, viewedId, badgeYear);
   const showBadges = xmasSeasonAt(now) !== null || seasonBadges.some((b) => b.got);
-  const earned = achievements.filter((a) => a.got);
-  const nextUp = achievements.filter((a) => !a.got).sort((a, b) => b.have / b.need - a.have / a.need)[0];
-  const strip = [...[...earned].sort((a, b) => b.need - a.need).slice(0, nextUp ? 3 : 4), ...(nextUp ? [nextUp] : [])];
+  const earned = badges.filter((a) => a.got).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
+  const nextUp = badges.filter((a) => !a.got && a.tier !== "shame").sort((a, b) => b.have / b.need - a.have / a.need)[0];
+  const strip = [...earned.slice(0, nextUp ? 3 : 4), ...(nextUp ? [nextUp] : [])];
   const history = me?.eloHistory ?? [];
   const eloDelta = history.length > 1 ? history[history.length - 1].elo - 1000 : 0;
   const sinceLabel = history[0]
@@ -156,25 +158,24 @@ export default async function PlayerProfilePage({ params }: Readonly<{ params: P
 
       <section className="flex flex-col gap-2">
         <SectionHead
-          title={format(t.profile.achievements, { n: earned.length, t: achievements.length })}
-          href={`/players/${viewedId}/achievements`}
+          title={format(t.profile.achievements, { n: earned.length, t: BADGE_TOTAL })}
+          href={`/players/${viewedId}/achievements${shared ? `?crew=${shared.id}` : ""}`}
           linkLabel={t.common.seeAll}
         />
         <div className="grid grid-cols-4 gap-2">
           {strip.map((a) => (
-            <div
+            <Link
               key={a.id}
+              href={`/players/${viewedId}/achievements?${shared ? `crew=${shared.id}&` : ""}badge=${a.id}`}
               className={cn(
-                "aspect-square rounded-[14px] flex flex-col items-center justify-center gap-1 p-1 text-center",
-                a.got ? "bg-surface-raised border border-gold/40 text-gold" : "bg-surface-deep border border-dashed border-cream/14 text-[#5b6460]",
+                "rounded-[14px] flex flex-col items-center justify-center gap-1 px-1 py-2 text-center",
+                a.got ? "bg-surface-raised border border-gold/40" : "bg-surface-deep border border-dashed border-cream/14 text-muted",
               )}
               title={a.desc}
             >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-                <path d={a.got ? ACHIEVEMENT_ICON_PATH[a.icon] : "M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"} />
-              </svg>
-              <span className="font-body font-bold text-[10px] leading-[1.15]! tracking-[0.04em]">{a.name}</span>
-            </div>
+              <BadgeIcon id={a.id} got={a.got} size={44} />
+              <span className="font-body font-bold text-[10px] leading-[1.15]! tracking-[0.04em] line-clamp-2">{a.name}</span>
+            </Link>
           ))}
         </div>
       </section>

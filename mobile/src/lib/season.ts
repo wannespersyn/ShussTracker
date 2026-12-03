@@ -17,4 +17,13 @@ if (early && !process.env.XMAS_START) {
   }
 }
 
+// Store screenshots without Christmas: EXPO_PUBLIC_XMAS_OFF=1 in mobile/.env.
+if (process.env.EXPO_PUBLIC_XMAS_OFF === "1") {
+  try {
+    process.env.XMAS_OFF = "1";
+  } catch {
+    // read-only: season stays on.
+  }
+}
+
 export * from "../../../lib/season";

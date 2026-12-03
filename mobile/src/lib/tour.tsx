@@ -5,14 +5,14 @@
  * that tab, the tab bar follows; "1 of 4") → end card. Spots: the Crew
  * section row (falls back to the crew title on an empty crew), the Log a
  * game tab, the Stats header + screen tabs, the Me header + profile row.
- * Shows once per user on this phone, right after joining or starting a
- * crew (CrewSetup → requestTour); Settings → "Replay the tour" starts it
- * again (startTour).
+ * Shows once per user on this phone, the first time the tabs open (or after
+ * joining/starting a crew); Settings → "Replay the tour" starts it again.
+ * Rendered in a transparent Modal so no screen or sheet can lie above it.
  *
  * Exports: TourProvider, useTour, useTourTarget, TourOverlay, TourTarget
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
-import { Image, Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { Image, Modal, Pressable, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import Svg, { Path, Rect } from "react-native-svg";
@@ -75,9 +75,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
     const s = STEPS[Math.max(0, Math.min(LAST, i))];
     // The overlay lives in the tabs layout: close any modal or pushed screen above it first
     // (else e.g. the closing "New crew" sheet stays on top, dims the tour and eats the taps).
-    if (router.canDismiss()) router.dismissAll();
-    setStep(STEPS.indexOf(s));
-    router.navigate(s.route);
+    // The tour sits in its own native layer (Modal) above everything; wait for a closing sheet to be gone first,
+    // else iOS presents the tour on that sheet and it disappears with it (or the sheet stays on top as a black layer).
+    const show = () => {
+      setStep(STEPS.indexOf(s));
+      router.navigate(s.route);
+    };
+    if (router.canDismiss()) {
+      router.dismissAll();
+      setTimeout(show, 400);
+    } else show();
   }, []);
 
   const stop = useCallback((to: "/" | null = "/") => {
@@ -139,8 +146,17 @@ function hole({ x, y, w, h }: Box, r: number) {
   return `M${x + k} ${y}H${x + w - k}A${k} ${k} 0 0 1 ${x + w} ${y + k}V${y + h - k}A${k} ${k} 0 0 1 ${x + w - k} ${y + h}H${x + k}A${k} ${k} 0 0 1 ${x} ${y + h - k}V${y + k}A${k} ${k} 0 0 1 ${x + k} ${y}Z`;
 }
 
-/** The tour itself; rendered by the root layout above every screen (so Replay from Settings is never hidden behind it). */
+/** The tour in a transparent Modal: its own native layer above every screen and sheet (nothing can cover it). */
 export function TourOverlay() {
+  const { step, stop } = useTour();
+  return (
+    <Modal visible={step != null} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => stop()}>
+      <TourLayer />
+    </Modal>
+  );
+}
+
+function TourLayer() {
   const { step, boxes, go, stop } = useTour();
   const { t } = useT();
   const T = t.guide;
@@ -163,7 +179,7 @@ export function TourOverlay() {
   if (s.id === "welcome" || s.id === "end") {
     return (
       <View style={styles.fill} onLayout={onLayout} accessibilityViewIsModal>
-        <View style={[styles.fill, { backgroundColor: DIM }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: DIM }]} />
         <View style={styles.center}>
           <View style={styles.bigCard}>
             {s.id === "welcome" ? (
@@ -196,7 +212,8 @@ export function TourOverlay() {
                   kind="line"
                   onPress={() => {
                     stop(null);
-                    if (crew) router.push({ pathname: "/crews/[id]/invite", params: { id: crew.id } });
+                    // Let the tour Modal close before the invite sheet presents (iOS: one presentation at a time).
+                    if (crew) setTimeout(() => router.push({ pathname: "/crews/[id]/invite", params: { id: crew.id } }), 350);
                   }}
                 />
                 <Btn label={T.replay} kind="small" onPress={() => go(0)} />

@@ -10,26 +10,10 @@
  */
 import { api } from "@/lib/api/http";
 import { requireApiUser } from "@/lib/api/session";
-import { getUserCrews } from "@/lib/db/crew-insights";
-import { getCrewBadges } from "@/lib/db/badges";
-import { badgePoints, BADGE_TOTAL, mergeBadges, mergeCards } from "@/lib/badges";
-import { cardView } from "@/lib/db/badges";
+import { getMyBadges } from "@/lib/db/badges";
 import { getT } from "@/lib/i18n/server";
 
 export const GET = api(async (req) => {
   const userId = await requireApiUser(req);
-  const t = await getT();
-  const crews = await getUserCrews(userId);
-  const all = await Promise.all(crews.map((c) => getCrewBadges(c.id, t)));
-  const lists = all.map((d) => d?.byUser.get(userId) ?? []).filter((l) => l.length > 0);
-  const badges = mergeBadges(lists);
-  const card = mergeCards(all.map((d) => d?.cards.get(userId)).filter((c): c is NonNullable<typeof c> => !!c));
-  return {
-    badges,
-    got: badges.filter((b) => b.got).length,
-    total: BADGE_TOTAL,
-    points: badgePoints(badges),
-    crews: crews.length,
-    card: cardView(card),
-  };
+  return getMyBadges(userId, await getT());
 });

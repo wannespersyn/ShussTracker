@@ -11,6 +11,7 @@
  *        start earlier, e.g. to preview the look in November; that day's
  *        games then count for the Christmas board too. The app sets
  *        it from `EXPO_PUBLIC_XMAS_START` (mobile/src/lib/season.ts).
+ *        `XMAS_OFF=1` (dev only, store screenshots) hides the season.
  */
 
 export type XmasSeason = {
@@ -54,6 +55,7 @@ export function xmasSeasonFor(year: number): XmasSeason {
 
 /** The season running at `now`, or null outside 1 Dec – 6 Jan. */
 export function xmasSeasonAt(now: Date = new Date()): XmasSeason | null {
+  if (process.env.XMAS_OFF === "1") return null;
   const year = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Brussels", year: "numeric" }).format(now));
   for (const s of [xmasSeasonFor(year), xmasSeasonFor(year - 1)]) {
     if (inSeason(s, now)) return s;

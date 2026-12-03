@@ -4,7 +4,8 @@
  * The signed-in player's dashboard for their active crew (remembered choice,
  * else most active): rank, streak, recent nights and quick actions, with a
  * crew dropdown in the header when they're in more than one crew. From 1 Dec
- * to 6 Jan: a hat on the logo and a link to the Christmas leaderboard.
+ * to 6 Jan: a hat on the logo, a link to the Christmas leaderboard and the
+ * crew's "Deck the tree" bar (badges v2.1, links to your Achievements).
  */
 import { intlLocale } from "@/lib/i18n/config";
 import Link from "next/link";
@@ -20,6 +21,8 @@ import { hasBeta } from "@/lib/db/beta";
 import { streakTier } from "@/lib/streak-tier";
 import { daysLeft, xmasSeasonAt, xmasWrappedOpen } from "@/lib/season";
 import { Snowflake, XmasHat } from "@/components/xmas/Xmas";
+import { TreeBar } from "@/components/badges/TreeBar";
+import { getCrewTree } from "@/lib/db/badges";
 import { LinkButton } from "@/components/ui";
 import {
   FlameIcon,
@@ -105,7 +108,7 @@ export default async function HomePage({
     );
   }
 
-  const insights = await getCrewInsights(crew.id);
+  const [insights, tree] = await Promise.all([getCrewInsights(crew.id), season ? getCrewTree(crew.id, userId) : null]);
   const me = insights.players.find((p) => p.userId === userId);
   const ranked = insights.players.filter((p) => p.games > 0);
   const top3 = ranked.slice(0, 3);
@@ -319,6 +322,7 @@ export default async function HomePage({
           <ChevronRightIcon className="w-4 h-4 text-muted" />
         </Link>
       )}
+      {tree && <TreeBar tree={tree} href={`/players/${userId}/achievements?crew=${crew.id}`} t={t} />}
 
       {lastSession && !onFire && (
         <Link

@@ -14,7 +14,9 @@
  * crew's badge points leaderboard (crew-only, design: Achievements –
  * Leaderboard).
  *
- * Exports: CrewBadges, getCrewBadges, cardView, getCrewTree
+ * Also your badges over all your crews (getMyBadges: Achievements → All crews).
+ *
+ * Exports: CrewBadges, getCrewBadges, getMyBadges, cardView, getCrewTree
  */
 import { unstable_cache } from "next/cache";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -22,10 +24,10 @@ import { db } from "@/lib/db";
 import { gameReactions, gameTeamPlayers, gameTeams, groups, tournamentEntrants, tournamentMatches, tournaments } from "@/lib/db/schema";
 import { ALL_CREWS_TAG } from "@/lib/cache-tags";
 import { en } from "@/lib/i18n/dictionaries/en";
-import { getCrew, getCrewHistory, getCrewInsights } from "@/lib/db/crew-insights";
+import { getCrew, getCrewHistory, getCrewInsights, getUserCrews } from "@/lib/db/crew-insights";
 import { achievementsFor, chugMonthList } from "@/lib/achievements-v2";
 import { christmasCard, crewRuleData, rulesFor, CARD_IDS, type CrewRuleData, type XmasCard } from "@/lib/badge-rules";
-import { badgePoints, badgesOf, bestBadge, type Badge } from "@/lib/badges";
+import { badgePoints, badgesOf, bestBadge, mergeBadges, mergeCards, BADGE_TOTAL, type Badge } from "@/lib/badges";
 import { seasonBadgeEvents, seasonBadgesFor, type SeasonBadge } from "@/lib/season-badges";
 import { daysLeft, latestXmasSeason, xmasSeasonAt } from "@/lib/season";
 import { buildCrewInsights, firstName, nightKey, type CrewInsights } from "@/lib/insights";
@@ -235,6 +237,18 @@ export async function getCrewBadges(crewId: string, t: Dictionary, now = new Dat
     .sort((a, b) => b.points - a.points || b.got - a.got || a.name.localeCompare(b.name));
 
   return { crew: { id: crew.id, name: crew.name }, board, byUser, cards };
+}
+
+/** Your badges over all your crews: a badge counts when got in any crew (earliest
+ * unlock), otherwise the most progress; points over that list; the Christmas card
+ * over all crews (mergeCards). Only for the signed-in user (no crews they don't share). */
+export async function getMyBadges(userId: string, t: Dictionary, now = new Date()) {
+  const crews = await getUserCrews(userId);
+  const all = await Promise.all(crews.map((c) => getCrewBadges(c.id, t, now)));
+  const lists = all.map((d) => d?.byUser.get(userId) ?? []).filter((l) => l.length > 0);
+  const badges = mergeBadges(lists);
+  const card = mergeCards(all.map((d) => d?.cards.get(userId)).filter((c): c is XmasCard => !!c));
+  return { badges, got: badges.filter((b) => b.got).length, total: BADGE_TOTAL, points: badgePoints(badges), crews: crews.length, card: cardView(card, now) };
 }
 
 /** A Christmas card for the API: with `open` while the season runs, the days left and whether Three Kings is open (from 1 Jan). */
